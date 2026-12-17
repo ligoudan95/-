@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/definitions/character_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stable_id = &"member.guard"
+display_name_key = &"character.guard.name"
+max_hp = 28
+max_mp = 6
+attributes = Array[int]([4, 2, 3, 1, 2, 2])
