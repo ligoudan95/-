@@ -1,0 +1,264 @@
+{
+  "level": 3,
+  "hit": 1,
+  "enemy_defense": 2,
+  "description": "组合夹具为累计AP消耗，超过3AP时跨自身回合，无敌方行动。结果不能替代整场战斗。",
+  "pairs": [
+    {
+      "role": "warrior",
+      "pair": [
+        "iron",
+        "shieldbash"
+      ],
+      "ap": 3,
+      "mp": 0,
+      "own_turns": 1,
+      "damage": 14,
+      "healing": 0,
+      "shield_remaining": 0,
+      "target_defense_after": 2,
+      "end_pos": [
+        4,
+        4
+      ],
+      "trace": [
+        "第0轮 e0 boss入场，生命130，位置(10, 1)",
+        "第0轮 warrior施放铁壁架势，AP剩2，魔力剩1000",
+        "第0轮 warrior施放盾击，AP剩0，魔力剩1000",
+        "第0轮 warrior命中e0 14，护盾吸收0，剩余生命986"
+      ]
+    },
+    {
+      "role": "warrior",
+      "pair": [
+        "shatter",
+        "break"
+      ],
+      "ap": 4,
+      "mp": 0,
+      "own_turns": 2,
+      "damage": 32,
+      "healing": 0,
+      "shield_remaining": 0,
+      "target_defense_after": 2,
+      "end_pos": [
+        4,
+        4
+      ],
+      "trace": [
+        "第0轮 e0 boss入场，生命130，位置(10, 1)",
+        "第0轮 warrior施放碎甲击，AP剩1，魔力剩1000",
+        "第0轮 warrior命中e0 8，护盾吸收0，剩余生命992",
+        "第0轮 warrior施放破阵重击，AP剩1，魔力剩1000",
+        "第0轮 warrior命中e0 24，护盾吸收0，剩余生命968"
+      ]
+    },
+    {
+      "role": "ranger",
+      "pair": [
+        "mark",
+        "pierce"
+      ],
+      "ap": 4,
+      "mp": 0,
+      "own_turns": 2,
+      "damage": 17,
+      "healing": 0,
+      "shield_remaining": 0,
+      "target_defense_after": 2,
+      "end_pos": [
+        4,
+        4
+      ],
+      "trace": [
+        "第0轮 e0 boss入场，生命130，位置(10, 1)",
+        "第0轮 ranger施放猎物标记，AP剩2，魔力剩1000",
+        "第0轮 ranger施放贯穿射击，AP剩0，魔力剩1000",
+        "第0轮 ranger命中e0 17，护盾吸收0，剩余生命983"
+      ]
+    },
+    {
+      "role": "ranger",
+      "pair": [
+        "pin",
+        "suppress"
+      ],
+      "ap": 4,
+      "mp": 0,
+      "own_turns": 2,
+      "damage": 23,
+      "healing": 0,
+      "shield_remaining": 0,
+      "target_defense_after": 2,
+      "end_pos": [
+        4,
+        4
+      ],
+      "trace": [
+        "第0轮 e0 boss入场，生命130，位置(10, 1)",
+        "第0轮 ranger施放牵制箭，AP剩1，魔力剩1000",
+        "第0轮 ranger命中e0 8，护盾吸收0，剩余生命992",
+        "第0轮 ranger施放压制射击，AP剩1，魔力剩1000",
+        "第0轮 ranger命中e0 15，护盾吸收0，剩余生命977"
+      ]
+    },
+    {
+      "role": "rogue",
+      "pair": [
+        "step",
+        "smoke"
+      ],
+      "ap": 3,
+      "mp": 0,
+      "own_turns": 1,
+      "damage": 14,
+      "healing": 0,
+      "shield_remaining": 10,
+      "target_defense_after": 2,
+      "end_pos": [
+        4,
+        1
+      ],
+      "trace": [
+        "第0轮 e0 boss入场，生命130，位置(10, 1)",
+        "第0轮 rogue施放虚实步，AP剩2，魔力剩1000",
+        "第0轮 rogue移动(2, 4)→(4, 4)",
+        "第0轮 rogue施放烟幕脱身，AP剩0，魔力剩1000",
+        "第0轮 rogue命中e0 14，护盾吸收0，剩余生命986",
+        "第0轮 rogue移动(4, 4)→(4, 1)"
+      ]
+    },
+    {
+      "role": "rogue",
+      "pair": [
+        "expose",
+        "opportunist"
+      ],
+      "ap": 3,
+      "mp": 0,
+      "own_turns": 1,
+      "damage": 17,
+      "healing": 0,
+      "shield_remaining": 0,
+      "target_defense_after": 2,
+      "end_pos": [
+        4,
+        2
+      ],
+      "trace": [
+        "第0轮 e0 boss入场，生命130，位置(10, 1)",
+        "第0轮 rogue施放拆招，AP剩2，魔力剩1000",
+        "第0轮 rogue施放趁隙刺击，AP剩0，魔力剩1000",
+        "第0轮 rogue命中e0 17，护盾吸收0，剩余生命983",
+        "第0轮 rogue移动(4, 4)→(4, 2)"
+      ]
+    },
+    {
+      "role": "mage",
+      "pair": [
+        "frost",
+        "ice"
+      ],
+      "ap": 4,
+      "mp": 16,
+      "own_turns": 2,
+      "damage": 30,
+      "healing": 0,
+      "shield_remaining": 0,
+      "target_defense_after": 2,
+      "end_pos": [
+        2,
+        4
+      ],
+      "trace": [
+        "第0轮 e0 boss入场，生命130，位置(10, 1)",
+        "第0轮 mage施放寒霜束缚，AP剩1，魔力剩993",
+        "第0轮 mage命中e0 8，护盾吸收0，剩余生命992",
+        "第0轮 mage施放碎冰枪，AP剩1，魔力剩984",
+        "第0轮 mage命中e0 22，护盾吸收0，剩余生命970"
+      ]
+    },
+    {
+      "role": "mage",
+      "pair": [
+        "ember",
+        "flame"
+      ],
+      "ap": 5,
+      "mp": 17,
+      "own_turns": 2,
+      "damage": 23,
+      "healing": 0,
+      "shield_remaining": 0,
+      "target_defense_after": 2,
+      "end_pos": [
+        2,
+        4
+      ],
+      "trace": [
+        "第0轮 e0 boss入场，生命130，位置(10, 1)",
+        "第0轮 mage施放火种术，AP剩1，魔力剩995",
+        "第0轮 mage命中e0 6，护盾吸收0，剩余生命994",
+        "第0轮 mage施放烈焰爆发，AP剩0，魔力剩983",
+        "第0轮 mage命中e0 17，护盾吸收0，剩余生命977"
+      ]
+    },
+    {
+      "role": "priest",
+      "pair": [
+        "bless",
+        "prayer"
+      ],
+      "ap": 5,
+      "mp": 20,
+      "own_turns": 2,
+      "damage": 0,
+      "healing": 43,
+      "shield_remaining": 14,
+      "target_defense_after": 2,
+      "end_pos": [
+        4,
+        4
+      ],
+      "trace": [
+        "第0轮 e0 boss入场，生命130，位置(10, 1)",
+        "第0轮 priest施放守护祝福，AP剩1，魔力剩994",
+        "第0轮 priest施放群体祷告，AP剩0，魔力剩980",
+        "第0轮 priest治疗priest 17，剩余生命35",
+        "第0轮 priest治疗ally0 13，剩余生命33",
+        "第0轮 priest治疗ally1 13，剩余生命33"
+      ]
+    },
+    {
+      "role": "priest",
+      "pair": [
+        "judgmentmark",
+        "judgment"
+      ],
+      "ap": 3,
+      "mp": 11,
+      "own_turns": 1,
+      "damage": 18,
+      "healing": 7,
+      "shield_remaining": 0,
+      "target_defense_after": 2,
+      "end_pos": [
+        4,
+        4
+      ],
+      "trace": [
+        "第0轮 e0 boss入场，生命130，位置(10, 1)",
+        "第0轮 priest施放惩戒印记，AP剩2，魔力剩996",
+        "第0轮 priest施放圣光裁决，AP剩0，魔力剩989",
+        "第0轮 priest命中e0 18，护盾吸收0，剩余生命982",
+        "第0轮 priest治疗priest 7，剩余生命25"
+      ]
+    }
+  ],
+  "special": {
+    "pierce_three_targets_damage": 39,
+    "ember_flame_three_enemies_damage": 33,
+    "flame_friendly_loss": 9,
+    "flame_caster_loss": 9
+  }
+}

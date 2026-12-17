@@ -1,0 +1,31 @@
+installation:
+  version: 6.12.4
+  installDate: 2026-12-12T12:45:02.695Z
+  lastUpdated: 2026-12-12T12:45:02.695Z
+  installShims: false
+modules:
+  - name: core
+    version: 6.12.4
+    installDate: 2026-12-12T12:45:01.526Z
+    lastUpdated: 2026-12-12T12:45:02.689Z
+    source: built-in
+    npmPackage: null
+    repoUrl: null
+  - name: bmm
+    version: 6.12.4
+    installDate: 2026-12-12T12:45:01.720Z
+    lastUpdated: 2026-12-12T12:45:02.690Z
+    source: built-in
+    npmPackage: null
+    repoUrl: null
+  - name: gds
+    version: v0.7.2
+    installDate: 2026-12-12T12:45:02.104Z
+    lastUpdated: 2026-12-12T12:45:02.695Z
+    source: external
+    npmPackage: bmad-game-dev-studio
+    repoUrl: https://github.com/bmad-code-org/bmad-module-game-dev-studio.git
+    channel: stable
+    sha: 2486f5f5f3b8870baa6cee4615a870c0330f441c
+ides:
+  - codex

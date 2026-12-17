@@ -1,0 +1,1386 @@
+{
+  "scope": "文档静态验证，不运行Godot、不执行玩法回归、不证明平衡或玩家体验",
+  "documents": 27,
+  "checks": 118,
+  "passed": 118,
+  "failed": [],
+  "details": [
+    {
+      "name": "frontmatter/00-总案/制作范围与交付计划案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/00-总案/制作范围与交付计划案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/00-总案/游戏开发总案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/00-总案/游戏开发总案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/01-玩法系统/五职业技能设计案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/01-玩法系统/五职业技能设计案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/01-玩法系统/任务流程与战役系统案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/01-玩法系统/任务流程与战役系统案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/01-玩法系统/公会模拟经营系统案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/01-玩法系统/公会模拟经营系统案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/01-玩法系统/关卡与遭遇设计案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/01-玩法系统/关卡与遭遇设计案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/01-玩法系统/叙事、对话与关系系统案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/01-玩法系统/叙事、对话与关系系统案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/01-玩法系统/战棋战斗系统案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/01-玩法系统/战棋战斗系统案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/01-玩法系统/探索、检定与营地系统案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/01-玩法系统/探索、检定与营地系统案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/01-玩法系统/敌人与战术AI系统案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/01-玩法系统/敌人与战术AI系统案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/01-玩法系统/玩法系统总览.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/01-玩法系统/玩法系统总览.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/01-玩法系统/经济、物品与制作系统案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/01-玩法系统/经济、物品与制作系统案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/01-玩法系统/角色成长与队伍系统案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/01-玩法系统/角色成长与队伍系统案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/02-体验与内容/新手教学与引导案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/02-体验与内容/新手教学与引导案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/02-体验与内容/无障碍与本地化案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/02-体验与内容/无障碍与本地化案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/02-体验与内容/界面、交互与输入案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/02-体验与内容/界面、交互与输入案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/02-体验与内容/美术、动画与音频案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/02-体验与内容/美术、动画与音频案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/03-技术与数据/Godot技术架构与代码规范案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/03-技术与数据/Godot技术架构与代码规范案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/03-技术与数据/内容数据与制作管线案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/03-技术与数据/内容数据与制作管线案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/03-技术与数据/存档与状态恢复案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/03-技术与数据/存档与状态恢复案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/03-技术与数据/平台、设置与发行案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/03-技术与数据/平台、设置与发行案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/04-数值与验收/战斗数值模型验证.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/04-数值与验收/战斗数值模型验证.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/04-数值与验收/数值总案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/04-数值与验收/数值总案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/04-数值与验收/测试、验收与试玩案.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/04-数值与验收/测试、验收与试玩案.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/05-开发待办/开发待办.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/05-开发待办/开发待办.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/05-开发待办/设计落地索引.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/05-开发待办/设计落地索引.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "frontmatter/档案总索引.md",
+      "passed": true,
+      "detail": "文档元信息边界"
+    },
+    {
+      "name": "encoding/档案总索引.md",
+      "passed": true,
+      "detail": "无替换字符或NUL"
+    },
+    {
+      "name": "links",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "duplicate_h2",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "table_columns",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "character_count",
+      "passed": true,
+      "detail": 5
+    },
+    {
+      "name": "stats/`char.guard` 战士",
+      "passed": true,
+      "detail": [
+        12,
+        7,
+        7,
+        6,
+        8,
+        8
+      ]
+    },
+    {
+      "name": "stats/`char.mage` 法师",
+      "passed": true,
+      "detail": [
+        5,
+        7,
+        8,
+        12,
+        9,
+        7
+      ]
+    },
+    {
+      "name": "stats/`char.rogue` 盗贼",
+      "passed": true,
+      "detail": [
+        8,
+        7,
+        12,
+        7,
+        6,
+        8
+      ]
+    },
+    {
+      "name": "stats/`char.ranger` 游侠",
+      "passed": true,
+      "detail": [
+        7,
+        12,
+        9,
+        7,
+        6,
+        7
+      ]
+    },
+    {
+      "name": "stats/`char.priest` 牧师",
+      "passed": true,
+      "detail": [
+        5,
+        7,
+        7,
+        8,
+        12,
+        9
+      ]
+    },
+    {
+      "name": "growth_base_80",
+      "passed": true,
+      "detail": "80% + 职业百分点"
+    },
+    {
+      "name": "growth_100",
+      "passed": true,
+      "detail": "主属性100、次属性90、负修正70、其余80"
+    },
+    {
+      "name": "injury_caps",
+      "passed": true,
+      "detail": "健康1，轻伤0.8，重伤0.5"
+    },
+    {
+      "name": "end_restore_scope",
+      "passed": true,
+      "detail": "全体/失败/取消重试/派遣范围明确"
+    },
+    {
+      "name": "potion_unlimited",
+      "passed": true,
+      "detail": "保留每次1AP与库存约束"
+    },
+    {
+      "name": "stale_potion_limit",
+      "passed": true,
+      "detail": "移除原审阅稿药剂限制"
+    },
+    {
+      "name": "review_migrated",
+      "passed": true,
+      "detail": "完整方案已分入责任案"
+    },
+    {
+      "name": "encounter_count",
+      "passed": true,
+      "detail": 10
+    },
+    {
+      "name": "bounds/encounter.rescue_01.opening",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          8,
+          2
+        ],
+        [
+          9,
+          4
+        ],
+        [
+          8,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "blocked_deployment/encounter.rescue_01.opening",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "distinct_deployment/encounter.rescue_01.opening",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          8,
+          2
+        ],
+        [
+          9,
+          4
+        ],
+        [
+          8,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "static_connectivity/encounter.rescue_01.opening",
+      "passed": true,
+      "detail": 117
+    },
+    {
+      "name": "bounds/encounter.rescue_01.shelter",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          8,
+          2
+        ],
+        [
+          8,
+          5
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          10,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "blocked_deployment/encounter.rescue_01.shelter",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "distinct_deployment/encounter.rescue_01.shelter",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          8,
+          2
+        ],
+        [
+          8,
+          5
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          10,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "static_connectivity/encounter.rescue_01.shelter",
+      "passed": true,
+      "detail": 116
+    },
+    {
+      "name": "bounds/encounter.rescue_01.ritual",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          9,
+          4
+        ],
+        [
+          7,
+          2
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          10,
+          3
+        ]
+      ]
+    },
+    {
+      "name": "blocked_deployment/encounter.rescue_01.ritual",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "distinct_deployment/encounter.rescue_01.ritual",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          9,
+          4
+        ],
+        [
+          7,
+          2
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          10,
+          3
+        ]
+      ]
+    },
+    {
+      "name": "static_connectivity/encounter.rescue_01.ritual",
+      "passed": true,
+      "detail": 115
+    },
+    {
+      "name": "cage_neighbors",
+      "passed": true,
+      "detail": "不考虑当前Boss占格的几何连通"
+    },
+    {
+      "name": "bounds/encounter.relic_02.guard",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          8,
+          8
+        ]
+      ]
+    },
+    {
+      "name": "blocked_deployment/encounter.relic_02.guard",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "distinct_deployment/encounter.relic_02.guard",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          8,
+          8
+        ]
+      ]
+    },
+    {
+      "name": "static_connectivity/encounter.relic_02.guard",
+      "passed": true,
+      "detail": 116
+    },
+    {
+      "name": "bounds/encounter.relic_02.breakout",
+      "passed": true,
+      "detail": [
+        [
+          10,
+          4
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          9,
+          5
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          5,
+          2
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          7,
+          3
+        ],
+        [
+          7,
+          6
+        ],
+        [
+          11,
+          3
+        ],
+        [
+          11,
+          6
+        ]
+      ]
+    },
+    {
+      "name": "blocked_deployment/encounter.relic_02.breakout",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "distinct_deployment/encounter.relic_02.breakout",
+      "passed": true,
+      "detail": [
+        [
+          10,
+          4
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          9,
+          5
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          5,
+          2
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          7,
+          3
+        ],
+        [
+          7,
+          6
+        ],
+        [
+          11,
+          3
+        ],
+        [
+          11,
+          6
+        ]
+      ]
+    },
+    {
+      "name": "static_connectivity/encounter.relic_02.breakout",
+      "passed": true,
+      "detail": 116
+    },
+    {
+      "name": "exit_reachable",
+      "passed": true,
+      "detail": "仅检查静态墙格，不模拟敌人和撤离命令"
+    },
+    {
+      "name": "bounds/encounter.relic_02.detour_normal",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          7,
+          3
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          10,
+          4
+        ]
+      ]
+    },
+    {
+      "name": "blocked_deployment/encounter.relic_02.detour_normal",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "distinct_deployment/encounter.relic_02.detour_normal",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          7,
+          3
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          10,
+          4
+        ]
+      ]
+    },
+    {
+      "name": "static_connectivity/encounter.relic_02.detour_normal",
+      "passed": true,
+      "detail": 116
+    },
+    {
+      "name": "bounds/encounter.relic_02.detour_critical",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          7,
+          2
+        ],
+        [
+          9,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "blocked_deployment/encounter.relic_02.detour_critical",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "distinct_deployment/encounter.relic_02.detour_critical",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          7,
+          2
+        ],
+        [
+          9,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "static_connectivity/encounter.relic_02.detour_critical",
+      "passed": true,
+      "detail": 116
+    },
+    {
+      "name": "bounds/encounter.ruin_03.elimination",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          7,
+          1
+        ],
+        [
+          8,
+          3
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          10,
+          8
+        ],
+        [
+          10,
+          4
+        ]
+      ]
+    },
+    {
+      "name": "blocked_deployment/encounter.ruin_03.elimination",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "distinct_deployment/encounter.ruin_03.elimination",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          7,
+          1
+        ],
+        [
+          8,
+          3
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          10,
+          8
+        ],
+        [
+          10,
+          4
+        ]
+      ]
+    },
+    {
+      "name": "static_connectivity/encounter.ruin_03.elimination",
+      "passed": true,
+      "detail": 118
+    },
+    {
+      "name": "bounds/encounter.ruin_03.elite",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          9,
+          4
+        ],
+        [
+          8,
+          2
+        ],
+        [
+          8,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "blocked_deployment/encounter.ruin_03.elite",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "distinct_deployment/encounter.ruin_03.elite",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          9,
+          4
+        ],
+        [
+          8,
+          2
+        ],
+        [
+          8,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "static_connectivity/encounter.ruin_03.elite",
+      "passed": true,
+      "detail": 118
+    },
+    {
+      "name": "bounds/encounter.ruin_03.final",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          8,
+          1
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          10,
+          5
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          6,
+          2
+        ],
+        [
+          10,
+          1
+        ],
+        [
+          10,
+          8
+        ],
+        [
+          9,
+          4
+        ]
+      ]
+    },
+    {
+      "name": "blocked_deployment/encounter.ruin_03.final",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "distinct_deployment/encounter.ruin_03.final",
+      "passed": true,
+      "detail": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          8,
+          1
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          10,
+          5
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          6,
+          2
+        ],
+        [
+          10,
+          1
+        ],
+        [
+          10,
+          8
+        ],
+        [
+          9,
+          4
+        ]
+      ]
+    },
+    {
+      "name": "static_connectivity/encounter.ruin_03.final",
+      "passed": true,
+      "detail": 115
+    },
+    {
+      "name": "device_neighbors",
+      "passed": true,
+      "detail": "四邻操作格静态可达"
+    },
+    {
+      "name": "duration_150",
+      "passed": true,
+      "detail": [
+        5,
+        43,
+        10,
+        5,
+        32,
+        10,
+        40,
+        5
+      ]
+    },
+    {
+      "name": "new_cases_29",
+      "passed": true,
+      "detail": 29
+    },
+    {
+      "name": "case_ids_unique",
+      "passed": true,
+      "detail": [
+        "END-RECOVER-01",
+        "END-RECOVER-02",
+        "END-RECOVER-03",
+        "END-RECOVER-04",
+        "END-RECOVER-05",
+        "END-RECOVER-06",
+        "END-RECOVER-07",
+        "END-RECOVER-08",
+        "GROWTH-80-01",
+        "GROWTH-80-02",
+        "GROWTH-80-03",
+        "GROWTH-80-04",
+        "POTION-01",
+        "POTION-02",
+        "POTION-03",
+        "POTION-04",
+        "POTION-05",
+        "LOOT-01",
+        "LOOT-02",
+        "LOOT-03",
+        "ECON-APPROVED-01",
+        "PRICE-01",
+        "FACILITY-01",
+        "RESCUE-ACT-01",
+        "SAVE-SLOT-01",
+        "SAVE-SAFE-01",
+        "CONTENT-APPROVED-01",
+        "AI-CONTENT-01",
+        "PERF-TARGET-01"
+      ]
+    },
+    {
+      "name": "case_priority_counts",
+      "passed": true,
+      "detail": "P0 15，P1 14"
+    }
+  ],
+  "sha256": {
+    "00-总案/制作范围与交付计划案.md": "03a91e4024f20ef9ceea1d128968275d9dc9d554f647a46b0127961d917dec8d",
+    "00-总案/游戏开发总案.md": "398c90c9c6b9a6bff0384cee7e133586304c6f788548e1a3dc80499594d3d940",
+    "01-玩法系统/五职业技能设计案.md": "7872beea72863a1dc5c7a5b4d2755e860a4afa25013d3e3a1b4b98f174b0290b",
+    "01-玩法系统/任务流程与战役系统案.md": "340ecfc00284d9bb02d093057570499feb974bae27844d427a4a1571c3cd02bf",
+    "01-玩法系统/公会模拟经营系统案.md": "86b177538aafb3137c3baba4c398719ccd7d346b002c5cb198028a72010d962b",
+    "01-玩法系统/关卡与遭遇设计案.md": "396b9986f104b62cc0d921e3bd04e7d2bc1b630e15bcc0bac04596593128b4e5",
+    "01-玩法系统/叙事、对话与关系系统案.md": "c109fde907d14f82beeaba87d2e14560e28691fe82726a8a7331413d9a62d8a1",
+    "01-玩法系统/战棋战斗系统案.md": "a27e8d0fc7fa5df518092636b8a73f45731907ec4bf7542671a403864d4ca516",
+    "01-玩法系统/探索、检定与营地系统案.md": "186c1bb641e7cc3a2d7e741b55241c70ad675e38898ff01863b811e498f93f40",
+    "01-玩法系统/敌人与战术AI系统案.md": "e982278297cd2b63362c5648325a4469d213188d915b7f4db1e9d2517777f03c",
+    "01-玩法系统/玩法系统总览.md": "70e7e7a0119372bd782813cc9de1ea4125ab7a3ab3e932d472547b9d9c05e143",
+    "01-玩法系统/经济、物品与制作系统案.md": "18243e556a9f9836d58ec7b2a19c3a8241906a2ff0dd00ff79b89a8a14f43cbb",
+    "01-玩法系统/角色成长与队伍系统案.md": "81eb70a82bed16633270defb9ae7a7f0e003512062cac81fd18e9c2dacee47f0",
+    "02-体验与内容/新手教学与引导案.md": "b6188684c67a8be52e516691ec24e9435e88d86c3c0ddd5334d671dc93f76078",
+    "02-体验与内容/无障碍与本地化案.md": "4b55b7b63068cace8c16db1e366d93a5b73ec045847333fd6608efb9c821aa49",
+    "02-体验与内容/界面、交互与输入案.md": "47e5d108c722a2bc476ed47577bf477d4c3bc20a20a2967fe5997d403ad6db1b",
+    "02-体验与内容/美术、动画与音频案.md": "bc4e8a18b1cd7586ee4187e69cc6bc99e5e47e576628ed15a93ff85eaa4ef4fa",
+    "03-技术与数据/Godot技术架构与代码规范案.md": "8c931c9a8074ac21ba62cb03944af1ef4480dd7d05cdab28767db5c3eac60e6e",
+    "03-技术与数据/内容数据与制作管线案.md": "fad3ea45d3d70016856671f09f33d84e747861103dd5aab76d11a5b0bb390b57",
+    "03-技术与数据/存档与状态恢复案.md": "f9d34c20fee4f592acc2ada455e3bd9f4abd65d73391cb9c1dcefefb76de2463",
+    "03-技术与数据/平台、设置与发行案.md": "d2929228696ffbaefddca592e2054d994fe1543e8d2b58d18b3cf9ebf2ac296a",
+    "04-数值与验收/战斗数值模型验证.md": "bb17fb496578e228d8509f87a43343b6dd09b0fd401958e786341527797d1279",
+    "04-数值与验收/数值总案.md": "4dd764b232c84cd6b5699dcd4dd6c682abb9e09ec43f1c0bb0004c805fbc2b60",
+    "04-数值与验收/测试、验收与试玩案.md": "d5ff1627d0d4d9bef797b826756f94b10a4299a40db8aa9f791708f9534e576e",
+    "05-开发待办/开发待办.md": "b3c9a19d7652040c02162cd1636640bf5034f3f5c5a3fc05f0e2430bd12f3417",
+    "05-开发待办/设计落地索引.md": "6ae0faaf77e377f355a6e235ba12a849b92de3b4380d6d720d54078fe09c0c94",
+    "档案总索引.md": "522d6c32e138589d5cd74ea8222da1afbda004a5ddccc237a732fc1c87b14f57"
+  }
+}

@@ -1,0 +1,529 @@
+{
+  "version": "numeric-v2-primary-damage",
+  "ap": 3,
+  "hit": 0.85,
+  "enemy_hit": 0.8,
+  "normal_ap": 1,
+  "normal_damage": 4,
+  "growth_per_level": 0.2,
+  "seed_start": 16000,
+  "skills": {
+    "warrior": [
+      {
+        "id": "heavy",
+        "name": "重斩",
+        "ap": 2,
+        "mp": 0,
+        "range": 1,
+        "damage": 12,
+        "value": 0,
+        "node": 1,
+        "required_level": 1,
+        "prereq": 0,
+        "once": false
+      },
+      {
+        "id": "iron",
+        "name": "铁壁架势",
+        "ap": 1,
+        "mp": 0,
+        "range": 0,
+        "damage": 0,
+        "value": 8,
+        "node": 2,
+        "required_level": 2,
+        "prereq": 1,
+        "once": false
+      },
+      {
+        "id": "shatter",
+        "name": "碎甲击",
+        "ap": 2,
+        "mp": 0,
+        "range": 1,
+        "damage": 7,
+        "value": 2,
+        "node": 3,
+        "required_level": 2,
+        "prereq": 1,
+        "once": false
+      },
+      {
+        "id": "shieldbash",
+        "name": "盾击",
+        "ap": 2,
+        "mp": 0,
+        "range": 1,
+        "damage": 7,
+        "value": 4,
+        "node": 4,
+        "required_level": 3,
+        "prereq": 2,
+        "once": false
+      },
+      {
+        "id": "break",
+        "name": "破阵重击",
+        "ap": 2,
+        "mp": 0,
+        "range": 1,
+        "damage": 13,
+        "value": 4,
+        "node": 5,
+        "required_level": 3,
+        "prereq": 3,
+        "once": true
+      }
+    ],
+    "ranger": [
+      {
+        "id": "aim",
+        "name": "瞄准射击",
+        "ap": 2,
+        "mp": 0,
+        "range": 6,
+        "damage": 9,
+        "value": 3,
+        "node": 1,
+        "required_level": 1,
+        "prereq": 0,
+        "once": false
+      },
+      {
+        "id": "mark",
+        "name": "猎物标记",
+        "ap": 1,
+        "mp": 0,
+        "range": 6,
+        "damage": 0,
+        "value": 4,
+        "node": 2,
+        "required_level": 2,
+        "prereq": 1,
+        "once": false
+      },
+      {
+        "id": "pin",
+        "name": "牵制箭",
+        "ap": 2,
+        "mp": 0,
+        "range": 6,
+        "damage": 7,
+        "value": 2,
+        "node": 3,
+        "required_level": 2,
+        "prereq": 1,
+        "once": false
+      },
+      {
+        "id": "pierce",
+        "name": "贯穿射击",
+        "ap": 3,
+        "mp": 0,
+        "range": 6,
+        "damage": 9,
+        "value": 3,
+        "node": 4,
+        "required_level": 3,
+        "prereq": 2,
+        "once": true
+      },
+      {
+        "id": "suppress",
+        "name": "压制射击",
+        "ap": 2,
+        "mp": 0,
+        "range": 6,
+        "damage": 9,
+        "value": 3,
+        "node": 5,
+        "required_level": 3,
+        "prereq": 3,
+        "once": false
+      }
+    ],
+    "rogue": [
+      {
+        "id": "backstab",
+        "name": "背刺",
+        "ap": 2,
+        "mp": 0,
+        "range": 1,
+        "damage": 9,
+        "value": 4,
+        "node": 1,
+        "required_level": 1,
+        "prereq": 0,
+        "once": false
+      },
+      {
+        "id": "step",
+        "name": "虚实步",
+        "ap": 1,
+        "mp": 0,
+        "range": 2,
+        "damage": 0,
+        "value": 4,
+        "node": 2,
+        "required_level": 2,
+        "prereq": 1,
+        "once": false
+      },
+      {
+        "id": "expose",
+        "name": "拆招",
+        "ap": 1,
+        "mp": 0,
+        "range": 4,
+        "damage": 0,
+        "value": 4,
+        "node": 3,
+        "required_level": 2,
+        "prereq": 1,
+        "once": false
+      },
+      {
+        "id": "smoke",
+        "name": "烟幕脱身",
+        "ap": 2,
+        "mp": 0,
+        "range": 1,
+        "damage": 7,
+        "value": 7,
+        "node": 4,
+        "required_level": 3,
+        "prereq": 2,
+        "once": true
+      },
+      {
+        "id": "opportunist",
+        "name": "趁隙刺击",
+        "ap": 2,
+        "mp": 0,
+        "range": 1,
+        "damage": 9,
+        "value": 2,
+        "node": 5,
+        "required_level": 3,
+        "prereq": 3,
+        "once": false
+      }
+    ],
+    "mage": [
+      {
+        "id": "bolt",
+        "name": "奥术弹",
+        "ap": 2,
+        "mp": 5,
+        "range": 6,
+        "damage": 10,
+        "value": 0,
+        "node": 1,
+        "required_level": 1,
+        "prereq": 0,
+        "once": false
+      },
+      {
+        "id": "frost",
+        "name": "寒霜束缚",
+        "ap": 2,
+        "mp": 7,
+        "range": 5,
+        "damage": 7,
+        "value": 2,
+        "node": 2,
+        "required_level": 2,
+        "prereq": 1,
+        "once": false
+      },
+      {
+        "id": "ember",
+        "name": "火种术",
+        "ap": 2,
+        "mp": 5,
+        "range": 5,
+        "damage": 6,
+        "value": 0,
+        "node": 3,
+        "required_level": 2,
+        "prereq": 1,
+        "once": false
+      },
+      {
+        "id": "ice",
+        "name": "碎冰枪",
+        "ap": 2,
+        "mp": 9,
+        "range": 5,
+        "damage": 12,
+        "value": 5,
+        "node": 4,
+        "required_level": 3,
+        "prereq": 2,
+        "once": false
+      },
+      {
+        "id": "flame",
+        "name": "烈焰爆发",
+        "ap": 3,
+        "mp": 12,
+        "range": 5,
+        "damage": 8,
+        "value": 5,
+        "node": 5,
+        "required_level": 3,
+        "prereq": 3,
+        "once": true
+      }
+    ],
+    "priest": [
+      {
+        "id": "heal",
+        "name": "治疗祷言",
+        "ap": 2,
+        "mp": 7,
+        "range": 4,
+        "damage": 0,
+        "value": 12,
+        "node": 1,
+        "required_level": 1,
+        "prereq": 0,
+        "once": false
+      },
+      {
+        "id": "bless",
+        "name": "守护祝福",
+        "ap": 2,
+        "mp": 6,
+        "range": 4,
+        "damage": 0,
+        "value": 10,
+        "node": 2,
+        "required_level": 2,
+        "prereq": 1,
+        "once": false
+      },
+      {
+        "id": "judgmentmark",
+        "name": "惩戒印记",
+        "ap": 1,
+        "mp": 4,
+        "range": 4,
+        "damage": 0,
+        "value": 5,
+        "node": 3,
+        "required_level": 2,
+        "prereq": 1,
+        "once": false
+      },
+      {
+        "id": "prayer",
+        "name": "群体祷告",
+        "ap": 3,
+        "mp": 14,
+        "range": 4,
+        "damage": 0,
+        "value": 9,
+        "node": 4,
+        "required_level": 3,
+        "prereq": 2,
+        "once": true
+      },
+      {
+        "id": "judgment",
+        "name": "圣光裁决",
+        "ap": 2,
+        "mp": 7,
+        "range": 4,
+        "damage": 10,
+        "value": 4,
+        "node": 5,
+        "required_level": 3,
+        "prereq": 3,
+        "once": false
+      }
+    ]
+  },
+  "roles": {
+    "warrior": {
+      "cn": "战士",
+      "attrs": [
+        12,
+        4,
+        8,
+        4,
+        8,
+        12
+      ],
+      "base_hp": 5,
+      "mp": 0,
+      "mp_growth": 0,
+      "defense": 3,
+      "move": 3,
+      "speed": 7,
+      "range": 1,
+      "primary_attribute_index": 0
+    },
+    "ranger": {
+      "cn": "游侠",
+      "attrs": [
+        6,
+        12,
+        10,
+        4,
+        6,
+        10
+      ],
+      "base_hp": 4,
+      "mp": 0,
+      "mp_growth": 0,
+      "defense": 1,
+      "move": 4,
+      "speed": 9,
+      "range": 6,
+      "primary_attribute_index": 1
+    },
+    "rogue": {
+      "cn": "盗贼",
+      "attrs": [
+        8,
+        8,
+        12,
+        4,
+        6,
+        10
+      ],
+      "base_hp": 3,
+      "mp": 0,
+      "mp_growth": 0,
+      "defense": 1,
+      "move": 5,
+      "speed": 10,
+      "range": 1,
+      "primary_attribute_index": 2
+    },
+    "mage": {
+      "cn": "法师",
+      "attrs": [
+        4,
+        8,
+        8,
+        12,
+        6,
+        10
+      ],
+      "base_hp": 3,
+      "mp": 30,
+      "mp_growth": 6,
+      "defense": 0,
+      "move": 3,
+      "speed": 6,
+      "range": 1,
+      "primary_attribute_index": 3
+    },
+    "priest": {
+      "cn": "牧师",
+      "attrs": [
+        4,
+        6,
+        6,
+        8,
+        12,
+        12
+      ],
+      "base_hp": 4,
+      "mp": 36,
+      "mp_growth": 7,
+      "defense": 2,
+      "move": 3,
+      "speed": 5,
+      "range": 1,
+      "primary_attribute_index": 4
+    }
+  },
+  "enemy_ap": 2,
+  "enemies": {
+    "melee": [
+      16,
+      1,
+      6,
+      3,
+      1,
+      4
+    ],
+    "ranged": [
+      12,
+      0,
+      8,
+      3,
+      5,
+      4
+    ],
+    "caster": [
+      13,
+      0,
+      4,
+      3,
+      5,
+      5
+    ],
+    "elite": [
+      34,
+      2,
+      7,
+      3,
+      1,
+      6
+    ],
+    "boss": [
+      130,
+      2,
+      6,
+      3,
+      5,
+      8
+    ],
+    "elite_ranged": [
+      28,
+      1,
+      8,
+      3,
+      6,
+      6
+    ]
+  },
+  "tutorial_enemies": {
+    "melee": [
+      12,
+      1,
+      6,
+      3,
+      1,
+      3
+    ],
+    "ranged": [
+      10,
+      0,
+      8,
+      3,
+      5,
+      3
+    ]
+  },
+  "default_attribute_profile": "expected",
+  "primary_attribute_damage_per_point": 0.05,
+  "attribute_growth_profiles": {
+    "baseline": {
+      "increments_per_level": 0.0,
+      "description": "属性保持创建时值，用于新倍率的零增量对照"
+    },
+    "expected": {
+      "increments_per_level": 0.5,
+      "description": "按六项属性各50%基础成长概率估算的期望增量，取完整属性点"
+    },
+    "high": {
+      "increments_per_level": 1.0,
+      "description": "主属性每次升级增加1点的较高增量敏感性场景"
+    }
+  }
+}

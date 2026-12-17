@@ -1,0 +1,11 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+
+_bmad/config.user.toml
+_bmad/custom/config.user.toml
+
