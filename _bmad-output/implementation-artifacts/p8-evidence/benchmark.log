@@ -1,0 +1,25 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+D3D12 12_0 - Forward Mobile - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5060 Ti
+P8_TITLE_READY 750
+P8_SAMPLE 0 1
+P8_SAMPLE 30 3602
+P8_SAMPLE 60 7200
+P8_SAMPLE 90 10800
+P8_SAMPLE 120 14400
+P8_SAMPLE 150 18000
+P8_SAMPLE 180 21600
+P8_SAMPLE 210 25200
+P8_SAMPLE 240 28800
+P8_SAMPLE 270 32401
+P8_SAMPLE 300 36001
+P8_SAMPLE 330 39601
+P8_SAMPLE 360 43201
+P8_SAMPLE 390 46801
+P8_SAMPLE 420 50401
+P8_SAMPLE 450 54002
+P8_SAMPLE 480 57602
+P8_SAMPLE 510 61202
+P8_SAMPLE 540 64801
+P8_SAMPLE 570 68401
+P8_SAMPLE 600 72001
+P8_RESULT {"cpu":"13th Gen Intel(R) Core(TM) i5-13400F","draw_calls_max_sample":400,"driver":"d3d12","duration_s":600.000743,"engine":"4.8-stable (official)","engine_bytes_first":0,"engine_bytes_last":0,"engine_bytes_peak_sample":0,"fps":120.001518064787,"frames":72001,"gpu":"NVIDIA GeForce RTX 5060 Ti","load_ms":8.706,"load_to_draw_ms":29.411,"max_ms":18.381,"os":"Windows","p95_ms":9.108,"p99_ms":9.689,"release":true,"round":9,"save_ms":39.556,"seed":"test.p8.final.0","size":"(1280, 720)","targets_met":true,"title_ms":750,"units":16,"version":"0.8.0-demo","wave":3}

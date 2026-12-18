@@ -1,0 +1,25 @@
+{
+  "commit": "5efdfd8caa67dc41a83f60a98af3eb4f4a95fcd9",
+  "engine": "4.8.stable.official.6b1d9928d",
+  "version": "0.8.0-demo",
+  "schema": 1,
+  "content": 1,
+  "files": {
+    "Godot-LICENSES.txt": {
+      "bytes": 87116,
+      "sha256": "9df76c5abfb52fe1b65f45b85871a788b8fe4bdaaa9f96db5a4c87242092ed25"
+    },
+    "gonghui.exe": {
+      "bytes": 104544768,
+      "sha256": "582330ed96d4981bc408e6db5cf2c46033c5e46c43254f229a6ab1ee1711f9eb"
+    },
+    "gonghui.pck": {
+      "bytes": 1841316,
+      "sha256": "5587fe3d55f2a9ac5e8efef0085e8356a9a7c5abbc442fc3d17104b09c3885f8"
+    },
+    "\u4f7f\u7528\u8bf4\u660e.txt": {
+      "bytes": 1133,
+      "sha256": "a798b2347c0844aec4aa01fe56d0aff41225fa4e08704626a619dc048a769b4e"
+    }
+  }
+}

@@ -124,6 +124,38 @@ func attack_feedback() -> void:
 		check(target.hp==before-result.loss,"跳过表现保留扣血结果")
 
 
+func auto_slots() -> void:
+	var root_path: String = ui.save_root
+	var first := FileAccess.get_sha256(ui.rescue.automatic.get_slot_path(1))
+	ui._home()
+	press(KEY_N)
+	press(KEY_UP)
+	press(KEY_ENTER)
+	check(ui.page=="" and ui.rescue.active_slot==3,"新建空槽不覆盖其他槽的自动档")
+	var campaign: String = ui.state.campaign_id
+	var store: CampaignSaveService = ui.rescue.automatic
+	var path := store.get_slot_path(3)
+	var original := FileAccess.get_sha256(path)
+	# 用目录占住测试槽的临时写入路径，模拟无法打开临时文件。
+	check(DirAccess.make_dir_absolute(path+".writing")==OK,"注入写入故障")
+	press(KEY_ENTER)
+	check(ui.auto_error=="write_error" and ui.b.phase=="deployment","自动写入失败时仍可继续")
+	check(FileAccess.get_sha256(path)==original,"自动写入失败保留原档")
+	check(DirAccess.remove_absolute(path+".writing")==OK,"解除写入故障")
+	press(KEY_F5)
+	check(ui.auto_error=="" and FileAccess.get_sha256(path)!=original,"自动保存可重试")
+	ui._home()
+	press(KEY_O)
+	check(ui.summaries.size()==6,"三个手动槽和三个自动槽")
+	press(KEY_UP)
+	press(KEY_UP)
+	press(KEY_ENTER)
+	check(ui.rescue.active_slot==3 and ui.state.campaign_id==campaign and ui.b.phase=="deployment","从自动档 3 恢复同一战役部署")
+	press(KEY_ESCAPE)
+	check(FileAccess.get_sha256(store.get_slot_path(1))==first,"自动档 1 未被新档或重试改写")
+	check(ui.save_root==root_path,"使用隔离目录")
+
+
 func _run() -> void:
 	config()
 	ui = load("res://scenes/forest_opening.tscn").instantiate()
@@ -261,6 +293,8 @@ func _run() -> void:
 	press(KEY_ENTER)
 	check(ui.stage=="night" and ui.state.quest_states[ui.Trip.RELIC].status=="available","委托二待出发")
 	check(ui._clues().is_empty(),"尚未出发不显示委托二结算")
+	if ui.page=="tutorial": press(KEY_ENTER)
+	auto_slots()
 	ui.queue_free()
 	await create_timer(0.22).timeout
 	print("P7 checks=",checks," failed=",failures)

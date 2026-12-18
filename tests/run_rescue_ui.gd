@@ -44,6 +44,17 @@ func _frame(label: String) -> void:
 		root.get_texture().get_image().save_png("user://p4_" + label + ".png")
 
 
+func _click_button(id: String) -> bool:
+	# 关闭弹窗后，上一帧的按钮区域已失效。等目标布局提交再发鼠标事件。
+	for i in 8:
+		if screen.buttons.has(id):
+			_click(screen.buttons[id].get_center())
+			return true
+		await _frame("wait_"+id)
+	push_error("未找到按钮 %s，当前页面 %s" % [id,screen.page])
+	return false
+
+
 func _dismiss() -> void:
 	if screen.page == "tutorial": _key(KEY_ENTER)
 	if screen.motion: _key(KEY_ENTER)
@@ -107,7 +118,9 @@ func _play() -> void:
 	screen.set_process(false)
 	await _frame("home")
 	if keyboard: _key(KEY_N)
-	else: _click(screen.buttons.quest.get_center())
+	elif not await _click_button("quest"):
+		quit(1)
+		return
 	_key(KEY_ENTER)
 	screen.rescue.state.campaign_id = "test.p4.0"
 	await _frame("overview")
@@ -136,8 +149,9 @@ func _play() -> void:
 				_key(KEY_DOWN)
 				_key(KEY_2)
 			else:
-				_click(screen.buttons.member1.get_center())
-				_click(screen.buttons.slot_2.get_center())
+				if not await _click_button("member1") or not await _click_button("slot_2"):
+					quit(1)
+					return
 			_key(KEY_ENTER)
 			await _frame("valley")
 			_key(KEY_ENTER)
