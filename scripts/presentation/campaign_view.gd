@@ -21,7 +21,11 @@ func _draw() -> void:
 						if k not in rescue.notes.done: hint += {"move":"移动  ","attack":"普攻  ","end":"结束行动  "}[k]
 					text(40,583,"练习  ·  "+hint+"F1 查看",17,GOLD)
 	else: _landscape()
-	if not page: return
+	if not page:
+		if rescue and auto_error:
+			draw_rect(Rect2(0,688,1280,32),INK)
+			text(36,711,"本次自动保存失败，当前进度仍在内存。F5 重试    P 存档列表    ·    " + auto_error,18,RED)
+		return
 	buttons.clear()
 	if page == "home":
 		_choices_menu(HOME,806,206,320)
@@ -36,20 +40,20 @@ func _draw() -> void:
 	text(275,115,PAGES.get(page,"确认操作" if page=="confirm" else "旅途指引"),28,GOLD)
 	draw_line(Vector2(218,143),Vector2(1062,143),EDGE,2)
 	if page == "confirm":
-		var warning: String = {"new":"覆盖手动槽 %d 并开始新战役？自动进度也会更新。" % pending_slot,"save":"覆盖手动槽 %d 的进度？" % pending_slot,"load":"读取存档？未保存的进度将丢失。","quit":"退出游戏？未保存的进度将丢失。","home":"返回标题？未保存的进度将丢失。"}[operation]
+		var warning: String = {"new":"替换槽 %d 的手动和自动进度，开始新战役？" % pending_slot,"save":"覆盖手动槽 %d 的进度？" % pending_slot,"load":"读取存档？未保存的进度将丢失。","quit":"退出游戏？未保存的进度将丢失。","home":"返回标题？未保存的进度将丢失。"}[operation]
 		text(238,322,warning,24,PAPER)
 	elif page == "pause":
 		_choices_menu(PAUSE,239,175,327)
-		text(639,225,"已暂停",24,GOLD)
+		text(639,225,"已暂停    ·    自动档 %d" % rescue.active_slot if rescue else "已暂停",24,GOLD)
 		text(639,286,"F1  查看手册      Tab  翻阅记录" if rescue else "返回棋盘后按 Tab 查看战报",18,PAPER)
 		text(639,332,"Esc 或 P 返回原处",18,DIM)
 	elif page == "settings": _options()
 	elif page in ["save","new","load"]:
 		for i in summaries.size():
 			var index: int = summaries.keys()[i]
-			var label := "手动槽 %d" % index if index else "自动进度"
-			_button("file_"+str(i),240,194+i*78,792,label+"       ·       "+summaries[index],i==focus)
-		if page=="new": text(241,474,"新游戏也会替换自动进度，其他手动槽保持不变。",18,DIM)
+			var label := "手动槽 %d" % index if index > 0 else "自动档 %d" % -index
+			_button("file_"+str(i),240,168+i*61,792,label+"       ·       "+summaries[index],i==focus)
+		if page=="new": text(241,474,"新游戏替换所选槽的手动和自动进度，其他槽保持不变。",18,DIM)
 	elif page == "journal": _journal()
 	else: _guide()
 	if notice: text(238,571,notice,18,RED)

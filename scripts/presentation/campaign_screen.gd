@@ -19,19 +19,28 @@ var scene_time := 0.0
 var display_preview := false
 var settings_path := "user://settings.json"
 var standalone := false
-var auto_exists := false
+var occupied_autos := {}
 var pending_slot := 0
 
 
 func _ready() -> void:
 	super()
 	add_child(sound)
+	var args := OS.get_cmdline_user_args()
+	var benchmark := args.has("--p8-benchmark") or args.has("--p8-smoke")
+	if benchmark:
+		save_root = "user://p8_benchmark"
+		settings_path = save_root + "/settings.json"
+		set_process(false)
+		set_process_input(false)
 	settings = Settings.new(settings_path)
 	get_window().min_size = Vector2i(960,540)
 	sound.preview(settings.saved,FileAccess.file_exists(settings_path))
 	if settings.damaged: notice = "设置文件损坏，已恢复默认值并保留原文件。"
 	get_tree().auto_accept_quit = false
 	_music()
+	if benchmark:
+		preload("res://scripts/diagnostics/benchmark.gd").run(self,600 if args.has("--p8-benchmark") else 3)
 
 
 func _notification(what: int) -> void:
@@ -116,11 +125,13 @@ func _slots(id: String) -> void:
 		notice = _unsafe_reason()
 		if notice: return
 	summaries.clear()
-	auto_exists = id == "new" and Rescue.new(save_root).automatic.has_slot_files(1)
+	occupied_autos.clear()
 	var any := false
-	for i in range(0 if id == "load" else 1,4):
+	# 正数为手动档，负数为同号自动档。旧版共用的自动档仍在 1 号位置。
+	for i in ([-1,1,-2,2,-3,3] if id == "load" else [1,2,3]):
 		var copy := Rescue.new(save_root)
-		var result := copy.load_slot(i)
+		if id == "new": occupied_autos[i] = copy.automatic.has_slot_files(i)
+		var result := copy.load_auto(-i) if i < 0 else copy.load_slot(i)
 		if result.ok:
 			any = true
 			var place := copy.current_node()
@@ -139,6 +150,7 @@ func _commit_menu(id: String) -> void:
 		"quit": _quit_game()
 		"new":
 			var candidate := Rescue.new(save_root)
+			candidate.active_slot = pending_slot
 			candidate.notes.sync(candidate)
 			if not candidate.save_slot(pending_slot).ok:
 				notice = "无法建立战役，请检查存储空间后重试。"
@@ -154,7 +166,7 @@ func _commit_menu(id: String) -> void:
 			if previous == rescue:
 				notice = message
 				return
-			if pending_slot: slot = pending_slot
+			slot = absi(pending_slot)
 			_resume()
 			_sync()
 		"save":
@@ -205,7 +217,7 @@ func _menu_action(key: String) -> void:
 		pending_slot = index
 		if page == "load" and summaries[index] in ["空槽","损坏或版本不兼容"]:
 			notice = "该槽无法读取，请选择其他进度。" if rescue else "该槽无法读取，请选择其他进度或按 N 新建。"
-		elif (page == "new" and auto_exists) or (page == "load" and rescue) or (page != "load" and summaries[index] != "空槽"):
+		elif (page == "new" and occupied_autos[index]) or (page == "load" and rescue) or (page != "load" and summaries[index] != "空槽"):
 			_confirm_menu(page)
 		else: _commit_menu(page)
 		return
@@ -378,6 +390,13 @@ func _action(key: String) -> void:
 	queue_redraw()
 	if page:
 		_menu_action(key)
+		return
+	if key == "retry_auto" and rescue and auto_error:
+		var reason := _unsafe_reason()
+		if reason: message = reason
+		else:
+			_write_auto()
+			if not auto_error: message = "自动保存已恢复"
 		return
 	var modal := prompt != "" or not quote.is_empty() or review >= 0 or show_records or overlay != ""
 	var nested := modal or manual or mode != "" or not pending.is_empty() or tab != 0 or (rescue and rescue.battle and b.phase == "deployment")

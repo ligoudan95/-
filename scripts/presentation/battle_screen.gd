@@ -9,7 +9,7 @@ const KEYS := {"accept": KEY_ENTER, "cancel": KEY_ESCAPE, "end": KEY_SPACE,
 	"path": KEY_R, "clear": KEY_BACKSPACE, "log": KEY_TAB, "pause": KEY_P,
 	"save": KEY_S, "load": KEY_L, "slot": KEY_C, "abandon": KEY_A, "finish": KEY_F,
 	"slot_1":KEY_1,"slot_2":KEY_2,"slot_3":KEY_3,"slot_4":KEY_4,"slot_5":KEY_5,
-	"aid":KEY_H,"train":KEY_T,"party":KEY_Q,"next":KEY_E,"guide":KEY_F1,"skip_fx":KEY_Z,"master":KEY_M,"level":KEY_U,
+	"aid":KEY_H,"train":KEY_T,"party":KEY_Q,"next":KEY_E,"retry_auto":KEY_F5,"guide":KEY_F1,"skip_fx":KEY_Z,"master":KEY_M,"level":KEY_U,
 	"quest":KEY_N,"resume":KEY_O,"cage0":KEY_J,"cage1":KEY_K,"cage2":KEY_I}
 const MOVES := {"right": Vector2i.RIGHT, "left": Vector2i.LEFT, "up": Vector2i.UP, "down": Vector2i.DOWN}
 var buttons := {}

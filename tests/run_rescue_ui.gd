@@ -152,12 +152,14 @@ func _play() -> void:
 			_key(KEY_ENTER)
 			await _frame("guild")
 			_dismiss()
+	var resume_slot: int = screen.rescue.active_slot
 	_key(KEY_ESCAPE)
 	_key(KEY_UP)
 	_key(KEY_UP)
 	_key(KEY_ENTER)
 	_key(KEY_ENTER)
 	_key(KEY_O)
+	for i in (resume_slot-1)*2: _key(KEY_DOWN)
 	_key(KEY_ENTER)
 	var ok: bool = screen.rescue.q.node == "guild" and screen.rescue.state.gold == 155
 	print("UI reload ",ok)

@@ -9,6 +9,7 @@ var preparation := Guild.Departure.empty_draft()
 var notes := preload("res://scripts/application/field_notes.gd").new()
 var saves: CampaignSaveService
 var automatic: CampaignSaveService
+var active_slot := 1
 
 
 func _init(root := "user://p4") -> void:
@@ -32,6 +33,7 @@ func commit_guild(quote: Dictionary) -> Dictionary:
 
 # The persisted campaign is the checkpoint. Current combat is rebuilt separately.
 func save_slot(slot: int) -> Dictionary:
+	if slot < 0 or slot > CampaignSaveService.SLOT_COUNT: return {"ok":false,"error_code":"invalid_slot"}
 	var copy := CampaignState.from_dictionary(state.to_dictionary())
 	var record := {"version":VERSION,"phase":"map","notes":notes.snapshot()}
 	if Guild.phase(state) == "day": record.preparation = preparation.duplicate(true)
@@ -42,14 +44,24 @@ func save_slot(slot: int) -> Dictionary:
 		record.combat = _combat_hash(battle)
 	copy.quest_states[SAVE_KEY] = record
 	record.digest = _digest(copy)
-	return _store(slot).save_campaign(copy,maxi(1,slot),_valid)
+	return _store(slot).save_campaign(copy,active_slot if slot == 0 else slot,_valid)
 
 
 func load_slot(slot: int) -> Dictionary:
-	var result := _store(slot).load_campaign(maxi(1,slot),_valid)
+	if slot < 0 or slot > CampaignSaveService.SLOT_COUNT: return {"ok":false,"error_code":"invalid_slot"}
+	return _load(_store(slot),active_slot if slot == 0 else slot)
+
+
+func load_auto(index: int) -> Dictionary:
+	return _load(automatic,index)
+
+
+func _load(store: CampaignSaveService, index: int) -> Dictionary:
+	var result := store.load_campaign(index,_valid)
 	if not result.ok: return result
 	var candidate = _restore(result.state)
 	if candidate == null: return {"ok":false}
+	active_slot = index
 	notes = candidate.notes
 	state = candidate.state
 	preparation = candidate.preparation
@@ -86,23 +98,35 @@ func _restore(copy: CampaignState):
 	if record.get("version") != VERSION or record.get("digest") != _digest(copy): return null
 	var data: Dictionary = copy.quest_states.get(KEY,{})
 	if data.get("node","") not in Definition.node_ids: return null
+	if data.get("status") not in ["active","success","failure","withdrawn"]: return null
 	if (data.status == "active") == copy.applied_settlement_ids.has(SETTLEMENT): return null
 	var candidate = get_script().new()
 	if not record.get("notes",{}) is Dictionary or not candidate.notes.restore(record.get("notes",{})): return null
 	candidate.state = CampaignState.from_dictionary(copy.to_dictionary())
 	candidate.state.quest_states.erase(SAVE_KEY)
 	# JSON decodes all numbers as floats. Combat and growth expect integer panels.
-	for m in candidate.state.member_states.values():
+	for id in candidate.state.member_states:
+		if id not in CharacterProgression.CATALOG.heroes: return null
+		var m: Dictionary = candidate.state.member_states[id]
+		if not m.get("attrs") is Array or m.attrs.size() != 6: return null
+		for field in ["learned","equipped"]:
+			if not m.get(field) is Array: return null
+			for skill in m[field]:
+				if skill not in CharacterProgression.CATALOG.skills or not skill.begins_with(id+"."): return null
+		for field in ["level","hp","mp","injury","experience","points"]:
+			if not BattleSession._number(m.get(field),0,2147483647): return null
+		if m.level < 1 or m.level > 5 or m.injury > 2: return null
 		for field in ["hp","mp","level","experience","injury","weak","fatigue","points"]:
 			if m.has(field): m[field] = int(m[field])
 		for i in m.attrs.size(): m.attrs[i] = int(m.attrs[i])
+	if record.get("phase") not in ["map","deployment","active","defeat"]: return null
 	if record.phase == "map":
 		if not Guild.valid_state(candidate.state): return null
 		if record.has("preparation"):
 			if not Guild.Departure.valid_draft(record.preparation): return null
 			candidate.preparation = record.preparation.duplicate(true)
 		return candidate
-	if record.phase not in ["deployment","active","defeat"] or not record.get("actions") is Array: return null
+	if not record.get("actions") is Array or not record.get("combat") is String: return null
 	if not Guild.valid_state(candidate.state) or not candidate.deploy(candidate.current_node()): return null
 	var b: Fight = candidate.battle
 	if record.phase != "deployment": b.start()

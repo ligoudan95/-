@@ -4,7 +4,7 @@ class_name CampaignSaveService
 const CampaignState = preload("res://scripts/domain/campaign_state.gd")
 const SCHEMA_VERSION := 1
 const CONTENT_VERSION := 1
-const BUILD_VERSION := "0.1.0-dev"
+const BUILD_VERSION := "0.8.0-demo"
 const SLOT_COUNT := 3
 const BACKUP_COUNT := 2
 
@@ -42,7 +42,8 @@ func save_campaign(state: CampaignState, slot_id: int, validate_payload: Callabl
 		"saved_at_unix": int(Time.get_unix_time_from_system()),
 		"state": state.to_dictionary(),
 	}
-	var temporary_path := path + ".tmp"
+	# .tmp 可能是旧版本断写后唯一的有效恢复档，验证新写入前不得截断它。
+	var temporary_path := path + ".writing"
 	var write_result := _write_json(temporary_path, envelope)
 	if not write_result.ok:
 		return write_result

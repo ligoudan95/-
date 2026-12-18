@@ -16,6 +16,7 @@ var choice := 0
 var method := 0
 var prompt := ""
 var review := -1
+var auto_error := ""
 var save_root := "user://p4"
 
 
@@ -37,7 +38,13 @@ func _reset_cursor() -> void:
 
 
 func _auto_save() -> void:
-	if not rescue.save_slot(0).ok: message = "自动保存失败，请检查存储空间并手动保存。"
+	_write_auto()
+
+
+func _write_auto() -> void:
+	var result := rescue.save_slot(0)
+	auto_error = "" if result.ok else result.get("error_code","invalid_state")
+	if auto_error: message = "自动保存失败，进度仍在内存。F5 重试，P 打开存档列表。"
 
 
 func _changed() -> void:
@@ -56,11 +63,12 @@ func _changed() -> void:
 
 func _load_rescue(index: int) -> void:
 	var candidate := Rescue.new(save_root)
-	var result := candidate.load_slot(index)
+	var result := candidate.load_auto(-index) if index < 0 else candidate.load_slot(index)
 	if not result.ok:
 		message = "没有有效的委托存档，当前进度已保留。"
 		return
 	rescue = candidate
+	auto_error = ""
 	review = -1
 	choice = 0
 	method = 0
@@ -231,9 +239,7 @@ func story_line(x: int, y: int, line: String, _speaker: String, _index: int) -> 
 
 func _map() -> void:
 	buttons.clear()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1108
-	_forest(rng)
+	_forest()
 	var q := rescue.q
 	var node: String = q.node
 	draw_rect(Rect2(0,0,1280,76),INK)
