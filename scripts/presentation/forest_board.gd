@@ -5,7 +5,8 @@ const GOLD := Color("ffd681")
 const MINT := Color("77e4cc")
 const RED := Color("ff9986")
 const INK := Color("0f1d26")
-const ORIGIN := Vector2(426, 160)
+# Logical +X runs from lower left to upper right. Only the projection changes.
+const ORIGIN := Vector2(426, 560)
 const TILE := [Vector2(0,-20), Vector2(40,0), Vector2(0,20), Vector2(-40,0)]
 var game := BattleSession.new()
 var b: BattleService:
@@ -14,16 +15,20 @@ var cursor: Vector2i
 var points := []
 var pending := {}
 var manual := false
+var mode := ""
+var skill_key := ""
+var secondary := {}
+var intent := {}
 var font := SystemFont.new()
 
 
 func center(cell: Vector2i) -> Vector2:
-	return ORIGIN + Vector2((cell.x - cell.y) * 40, (cell.x + cell.y) * 20)
+	return ORIGIN + Vector2((cell.x - cell.y) * 40, -(cell.x + cell.y) * 20)
 
 
 func cell_at(p: Vector2) -> Vector2i:
 	var d := p - ORIGIN
-	return Vector2i(roundi(d.x / 80 + d.y / 40), roundi(d.y / 40 - d.x / 80))
+	return Vector2i(roundi(d.x / 80 - d.y / 40), roundi(-d.y / 40 - d.x / 80))
 
 
 func text(x: float, y: float, s: String, size_px: int, color: Color, width := -1) -> void:
@@ -88,10 +93,13 @@ func _piece(u: Dictionary) -> void:
 	var p := center(u.pos)
 	var accent := RED if u.enemy else MINT
 	if u.hp <= 0:
-		text(p.x-25,p.y+6,"倒地",15,Color.WHITE,50)
+		diamond(p, Color("782e33"), 0.9)
+		text(p.x-32,p.y+5,"濒死%d" % u.dying,13,Color.WHITE,64)
 		return
 	var active: bool = b.phase == "active" and u.id == b.actor().id
-	var color: Color = [Color("5288bd"),Color("9776bd"),Color("269789"),Color("b95345"),Color("d58541"),Color("b95345")][u.index]
+	var colors := {"char.guard":"5288bd","char.mage":"9776bd","char.rogue":"269789","char.priest":"dbc993","char.ranger":"69a55b",
+		"enemy.slinger":"d58541","enemy.shaman":"926299","enemy.thornback":"846957","enemy.screech_bat":"694276","enemy.ruin_devourer":"862838"}
+	var color := Color(colors.get(u.template,"b95345"))
 	draw_set_transform(p,0,Vector2(u.facing,1))
 	diamond(Vector2.ZERO, INK,0.64)
 	diamond(Vector2.ZERO, GOLD if active else accent,0.62,2)
@@ -124,7 +132,13 @@ func _piece(u: Dictionary) -> void:
 		poly([-9,-24,-25,-27,-32,-22,-15,-18],GOLD)
 	for x in [2,10]:
 		draw_line(Vector2(x,-31),Vector2(x,-27),INK,2.8)
-	if u.role == "法师" or u.reach > 1:
+	if u.role == "游侠":
+		draw_arc(Vector2(10,-19),16,-1.4,1.4,12,GOLD,3,true)
+		draw_line(Vector2(13,-35),Vector2(13,-3),Color.WHITE,1)
+	elif u.role == "牧师":
+		draw_line(Vector2(18,-42),Vector2(18,-3),GOLD,4)
+		draw_line(Vector2(11,-35),Vector2(25,-35),GOLD,5)
+	elif u.role == "法师" or u.reach > 1:
 		draw_line(Vector2(16,-4),Vector2(19,-35),Color("734533"),4)
 		if u.enemy:
 			draw_line(Vector2(19,-31),Vector2(25,-38),Color("e8b372"),3)
@@ -140,6 +154,8 @@ func _piece(u: Dictionary) -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_rect(Rect2(p.x-20,p.y+8,40,6),INK)
 	draw_rect(Rect2(p.x-18,p.y+10,36.0*u.hp/u.max_hp,2.5),accent)
+	if b.training:
+		text(p.x-32,p.y+25,u.label,12,Color.WHITE,64)
 	if active:
 		draw_colored_polygon(PackedVector2Array([p+Vector2(-7,-68),p+Vector2(7,-68),p+Vector2(0,-60)]),GOLD)
 
@@ -149,13 +165,13 @@ func draw_board() -> void:
 	rng.seed = 139
 	_forest(rng)
 	var playable: bool = b.phase == "active" and not b.actor().enemy
-	var options := b.reachable(points) if playable else {}
+	var options := b.reachable(points) if playable and mode.is_empty() else {}
 	var rows := []
 	for i in 120:
 		var cell := Vector2i(i % 12, floori(i/12.0))
 		rows.append(cell)
 		var p := center(cell)
-		if cell.x == 11 or cell.y == 9:
+		if cell.x == 0 or cell.y == 0:
 			diamond(p+Vector2(0,16),Color("223337"))
 			diamond(p+Vector2(0,8),Color("394840"))
 	for cell: Vector2i in rows:
@@ -170,15 +186,41 @@ func draw_board() -> void:
 		if options.has(cell):
 			diamond(p,Color("39ccbe66"),0.98)
 			diamond(p,Color("87f6dcaa"),0.9,1.4)
+	for pos in b.mud.get("area",[]): diamond(center(pos),Color("492a20b0"),0.94)
+	if b.warning.x>=0:
+		for pos in b.Enemies.cross(b,b.warning): diamond(center(pos),Color("dc3832ba"),0.9)
+	for pos in intent.get("area",[]): diamond(center(pos),RED,0.91,3)
+	if not intent.is_empty() and intent.action != "end":
+		draw_dashed_line(center(b.actor().pos), center(intent.cell), RED, 3, 8)
+		diamond(center(intent.cell), RED, 0.96, 3)
 	if playable:
-		for target in b.living(true):
-			if b.preview("attack",target.pos).ok:
-				diamond(center(target.pos),RED,0.94,3)
-		var route: Array = b.grid.via(b.actor().pos,points,b.occupied(),b.actor().stride)
-		if pending.has("route"):
+		var action := "attack" if mode.is_empty() else mode
+		if not secondary.is_empty():
+			for pos in rows:
+				if b.preview("skill",secondary.cell,[pos],skill_key).ok:
+					diamond(center(pos),MINT,0.9,2)
+		elif mode == "skill":
+			for pos in rows:
+				var plan := b.preview("skill",pos,[],skill_key)
+				if plan.ok: diamond(center(pos),MINT if plan.hits.is_empty() else RED,0.92,2)
+		else:
+			for target in b.units.values():
+				if b.preview(action,target.pos).ok:
+					diamond(center(target.pos),MINT if mode == "aid" else RED,0.94,3)
+		for pos in pending.get("area",[]): diamond(center(pos),Color("ffbc5777"),0.9)
+		if pending.has("splash"):
+			for offset in BattleGrid.DIRECTIONS:
+				var cell: Vector2i = pending.cell + offset
+				if b.grid.open(cell):
+					diamond(center(cell), Color("f2796388"))
+					diamond(center(cell), RED, 0.94, 2)
+		var route := b.move_route(points)
+		if pending.has("exit_path"):
+			route = pending.exit_path
+		elif pending.has("route"):
 			route = pending.route
 		elif options.has(cursor):
-			route += options[cursor]
+			route = b.move_route(points + [cursor])
 		var prev := center(b.actor().pos)
 		for step in route:
 			draw_line(prev,center(step),GOLD,3,true)
@@ -186,7 +228,7 @@ func draw_board() -> void:
 			prev = center(step)
 	diamond(center(cursor),GOLD,0.96,3)
 	var occupied := b.occupied()
-	rows.sort_custom(func(a,c): return a.x+a.y < c.x+c.y)
+	rows.sort_custom(func(a,c): return a.x+a.y > c.x+c.y)
 	for cell in rows:
 		if b.grid.walls.has(cell):
 			_stone(center(cell))

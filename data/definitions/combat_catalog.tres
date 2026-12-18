@@ -1,0 +1,50 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/definitions/combat_catalog.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+heroes = {
+"char.guard": {"label": "陆砚", "role": "战士", "attrs": [12, 7, 7, 6, 8, 8], "modifiers": [20, 0, 0, -10, 0, 10], "base_hp": 5, "stride": 3, "defense": 3, "primary_index": 0, "reach": 1, "trait": "守约。已确认目标明确时，第一次保护目标类检定 +1", "specialty": "搬移、压制和体力豁免 +2", "lead": "稳住队伍。队长参与保护、威吓或坚守检定时 +1"},
+"char.mage": {"label": "闻星", "role": "法师", "attrs": [5, 7, 8, 12, 9, 7], "modifiers": [-10, 0, 0, 20, 10, 0], "base_hp": 3, "stride": 3, "defense": 0, "primary_index": 3, "reach": 1, "trait": "专注。每次委托第一次调查古代装置时额外记录一条可验证观察，不自动解锁隐藏剧情", "specialty": "魔法、符号与古代构造检定 +2", "lead": "预判变化。队长参与机关或魔法辨识检定时 +1"},
+"char.rogue": {"label": "乔芽", "role": "盗贼", "attrs": [8, 7, 12, 7, 6, 8], "modifiers": [0, 10, 20, 0, -10, 0], "base_hp": 3, "stride": 5, "defense": 1, "primary_index": 2, "reach": 1, "trait": "认路。每份委托第一次发现的普通道路额外标记一条相邻已知连接，不揭示秘密节点", "specialty": "开锁、潜行与小型机关检定 +2", "lead": "先看退路。队长参与潜行、逃生或撤离路线检定时 +1"},
+"char.ranger": {"label": "沈弦", "role": "游侠", "attrs": [7, 12, 9, 7, 6, 7], "modifiers": [0, 20, 10, -10, 0, 0], "base_hp": 4, "stride": 4, "defense": 1, "primary_index": 1, "reach": 6, "trait": "警戒。每场战斗开场若担任队长，标出一个场景外缘的可通行观察方向，不揭露未知增援、时机或人数", "specialty": "踪迹、远距观察与野外追踪检定 +2", "lead": "探路指示。队长参与追踪、侦察或找路检定时 +1"},
+"char.priest": {"label": "白芷", "role": "牧师", "attrs": [5, 7, 7, 8, 12, 9], "modifiers": [0, 0, -10, 0, 20, 10], "base_hp": 4, "stride": 3, "defense": 2, "primary_index": 4, "reach": 1, "trait": "急救本能。第一次执行有效救援后，救援者与目标各恢复 2 点生命，不移除伤病", "specialty": "医疗、安抚与信念检定 +2", "lead": "临危不乱。队长参与救援、治疗安排或安抚检定时 +1"}
+}
+enemies = {
+"enemy.short_blade": {"label": "短刃哥布林", "level": 1, "attrs": [10, 7, 10, 4, 6, 8], "max_hp": 14, "defense": 0, "stride": 4, "ap": 2, "mp": 0, "primary_index": 0, "reach": 1, "special": "目标四邻至少两名其他哥布林时普攻额外基础伤害2", "preference": "受伤目标 +30，邻近队友目标 +20，最近目标 +10。攻击同一名被包围者"},
+"enemy.slinger": {"label": "投石哥布林", "level": 1, "attrs": [6, 10, 8, 6, 6, 8], "max_hp": 12, "defense": 0, "stride": 3, "ap": 2, "mp": 0, "primary_index": 1, "reach": 5, "special": "牵制投石，具体持续见技能表", "preference": "远离近战；孤立角色 +20，法师或牧师 +15，最近可达目标 +10"},
+"enemy.raider": {"label": "掠夺哥布林", "level": 1, "attrs": [10, 8, 12, 5, 6, 7], "max_hp": 13, "defense": 1, "stride": 5, "ap": 2, "mp": 0, "primary_index": 0, "reach": 1, "special": "猛扑总计 2 AP，移动后造成基础伤害 5，命中推进一格", "preference": "与队伍相距最远的成员 +25，已受伤目标 +15，近距离优先"},
+"enemy.shaman": {"label": "哥布林萨满", "level": 2, "attrs": [6, 9, 7, 11, 10, 9], "max_hp": 22, "defense": 1, "stride": 3, "ap": 2, "mp": 16, "primary_index": 3, "reach": 4, "special": "泥沼术4魔力、射程4，区域移动预算−2，持续见技能表", "preference": "聚集目标 +25，封锁退路优先，避免相邻近战"},
+"enemy.crossbow_elite": {"label": "弩猎精英", "level": 2, "attrs": [8, 12, 8, 6, 8, 10], "max_hp": 26, "defense": 2, "stride": 3, "ap": 2, "mp": 0, "primary_index": 1, "reach": 6, "special": "穿甲射击基础伤害 8，目标防御−1至其下一自身回合结束", "preference": "法师或牧师 +25，处于撤离路线的队员 +25，低生命目标 +20"},
+"enemy.screech_bat": {"label": "尖啸蝠", "level": 1, "attrs": [5, 10, 12, 7, 8, 6], "max_hp": 10, "defense": 0, "stride": 5, "ap": 2, "mp": 6, "primary_index": 3, "reach": 1, "special": "尖啸消耗 3 魔力，四邻接范围基础伤害 3，受击者下一技能多耗 1 AP", "preference": "聚集至少两人 +25，施法者 +15，不能越墙"},
+"enemy.thornback": {"label": "棘背兽", "level": 2, "attrs": [12, 8, 8, 4, 7, 12], "max_hp": 30, "defense": 2, "stride": 4, "ap": 2, "mp": 0, "primary_index": 0, "reach": 1, "special": "直线冲撞基础伤害 7 并推一格；每轮一次近战反击", "preference": "近距离 +20，脆弱目标 +15，能推向障碍的目标 +10"},
+"enemy.ruin_devourer": {"label": "遗迹吞噬者", "level": 3, "attrs": [12, 10, 8, 12, 12, 14], "max_hp": 130, "defense": 3, "stride": 3, "ap": 3, "mp": 30, "primary_index": 3, "reach": 1, "special": "近战横扫、远距震荡、按已定时钟召唤尖啸蝠", "preference": "可击杀目标 +40，施法者 +25，救援者或装置操作者 +20，最近目标 +10"}
+}
+skills = {
+"char.guard.1": {"label": "重斩", "level": 1, "ap": 2, "mp": 0, "reach": 1, "base": 12, "bonus": 0, "once": false, "requires": 0},
+"char.guard.2": {"label": "铁壁架势", "level": 2, "ap": 1, "mp": 0, "reach": 0, "base": 0, "bonus": 8, "once": false, "requires": 1},
+"char.guard.3": {"label": "碎甲击", "level": 2, "ap": 2, "mp": 0, "reach": 1, "base": 7, "bonus": 2, "once": false, "requires": 1},
+"char.guard.4": {"label": "盾击", "level": 3, "ap": 2, "mp": 0, "reach": 1, "base": 7, "bonus": 4, "once": false, "requires": 2},
+"char.guard.5": {"label": "破阵重击", "level": 3, "ap": 2, "mp": 0, "reach": 1, "base": 13, "bonus": 4, "once": true, "requires": 3},
+"char.ranger.1": {"label": "瞄准射击", "level": 1, "ap": 2, "mp": 0, "reach": 6, "base": 9, "bonus": 3, "once": false, "requires": 0},
+"char.ranger.2": {"label": "猎物标记", "level": 2, "ap": 1, "mp": 0, "reach": 6, "base": 0, "bonus": 4, "once": false, "requires": 1},
+"char.ranger.3": {"label": "牵制箭", "level": 2, "ap": 2, "mp": 0, "reach": 6, "base": 7, "bonus": 2, "once": false, "requires": 1},
+"char.ranger.4": {"label": "贯穿射击", "level": 3, "ap": 3, "mp": 0, "reach": 6, "base": 9, "bonus": 3, "once": true, "requires": 2},
+"char.ranger.5": {"label": "压制射击", "level": 3, "ap": 2, "mp": 0, "reach": 6, "base": 9, "bonus": 3, "once": false, "requires": 3},
+"char.rogue.1": {"label": "背刺", "level": 1, "ap": 2, "mp": 0, "reach": 1, "base": 9, "bonus": 4, "once": false, "requires": 0},
+"char.rogue.2": {"label": "虚实步", "level": 2, "ap": 1, "mp": 0, "reach": 2, "base": 0, "bonus": 4, "once": false, "requires": 1},
+"char.rogue.3": {"label": "拆招", "level": 2, "ap": 1, "mp": 0, "reach": 4, "base": 0, "bonus": 4, "once": false, "requires": 1},
+"char.rogue.4": {"label": "烟幕脱身", "level": 3, "ap": 2, "mp": 0, "reach": 1, "base": 7, "bonus": 7, "once": true, "requires": 2},
+"char.rogue.5": {"label": "趁隙刺击", "level": 3, "ap": 2, "mp": 0, "reach": 1, "base": 9, "bonus": 2, "once": false, "requires": 3},
+"char.mage.1": {"label": "奥术弹", "level": 1, "ap": 2, "mp": 5, "reach": 6, "base": 10, "bonus": 0, "once": false, "requires": 0},
+"char.mage.2": {"label": "寒霜束缚", "level": 2, "ap": 2, "mp": 7, "reach": 5, "base": 7, "bonus": 2, "once": false, "requires": 1},
+"char.mage.3": {"label": "火种术", "level": 2, "ap": 2, "mp": 5, "reach": 5, "base": 6, "bonus": 0, "once": false, "requires": 1},
+"char.mage.4": {"label": "碎冰枪", "level": 3, "ap": 2, "mp": 9, "reach": 5, "base": 12, "bonus": 5, "once": false, "requires": 2},
+"char.mage.5": {"label": "烈焰爆发", "level": 3, "ap": 3, "mp": 12, "reach": 5, "base": 8, "bonus": 5, "once": true, "requires": 3},
+"char.priest.1": {"label": "治疗祷言", "level": 1, "ap": 2, "mp": 7, "reach": 4, "base": 0, "bonus": 12, "once": false, "requires": 0},
+"char.priest.2": {"label": "守护祝福", "level": 2, "ap": 2, "mp": 6, "reach": 4, "base": 0, "bonus": 10, "once": false, "requires": 1},
+"char.priest.3": {"label": "惩戒印记", "level": 2, "ap": 1, "mp": 4, "reach": 4, "base": 0, "bonus": 5, "once": false, "requires": 1},
+"char.priest.4": {"label": "群体祷告", "level": 3, "ap": 3, "mp": 14, "reach": 4, "base": 0, "bonus": 9, "once": true, "requires": 2},
+"char.priest.5": {"label": "圣光裁决", "level": 3, "ap": 2, "mp": 7, "reach": 4, "base": 10, "bonus": 4, "once": false, "requires": 3}
+}

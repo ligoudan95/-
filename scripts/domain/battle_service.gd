@@ -2,6 +2,8 @@
 extends RefCounted
 class_name BattleService
 
+const Enemies = preload("res://scripts/domain/enemy_rules.gd")
+const Skills = preload("res://scripts/domain/skill_rules.gd")
 const OPENING := preload("res://data/encounters/forest_opening.tres")
 const STREAM := "battle.opening.hit"
 const REWARD := "encounter.rescue_01.opening.victory"
@@ -15,17 +17,41 @@ var ap := 0
 var phase := "deployment"
 var revision := 0
 var history: Array = []
+var training := false
+var journal := []
+var mud := {}
+var warning := Vector2i(-1,-1)
+var counter_round := 0
+var first_rescue_used := false
+var summon_clock := 0
+var summons := 0
+var queued_bats := []
 
 
-func _init(state: CampaignState) -> void:
+func _init(state: CampaignState, deployment: Array = OPENING.deployment) -> void:
 	campaign = state
-	for panel in OPENING.deployment:
-		var unit := panel.duplicate(true)
-		unit.index = units.size()
-		unit.hp = unit.max_hp
-		unit.facing = -1 if unit.enemy else 1
-		units[unit.id] = unit
+	for panel in deployment:
+		_add_unit(panel)
 	order = initiative()
+
+
+func _add_unit(panel: Dictionary) -> void:
+	var unit := CharacterProgression.panel(panel, campaign)
+	unit.index = units.size()
+	unit.effects = {}
+	unit.casts = []
+	unit.spent = []
+	unit.used = false
+	unit.moved = false
+	unit.fatigue = 0
+	unit.slow = false
+	unit.weak = 0
+	unit.downs = 0
+	unit.dying = 0
+	unit.down_round = 0
+	unit.retired = false
+	unit.facing = -1 if unit.enemy else 1
+	units[unit.id] = unit
 
 
 func actor() -> Dictionary:
@@ -33,7 +59,7 @@ func actor() -> Dictionary:
 
 
 func initiative() -> Array:
-	var ids := units.keys().filter(func(id): return units[id].hp > 0)
+	var ids := units.keys().filter(func(id): return units[id].hp > 0 or units[id].dying > 0)
 	ids.sort_custom(func(a, b):
 		if units[a].agility == units[b].agility:
 			return units[a].index < units[b].index
@@ -44,7 +70,7 @@ func initiative() -> Array:
 func occupied() -> Dictionary:
 	var cells := {}
 	for unit in units.values():
-		if unit.hp > 0 or not unit.enemy:
+		if unit.hp > 0 or unit.dying > 0:
 			cells[unit.pos] = unit.id
 	return cells
 
@@ -63,41 +89,172 @@ func start() -> bool:
 
 
 func _next_round() -> void:
+	if round_number > 0 and units.has(Enemies.BOSS):
+		_queue_summons()
+		_deploy_bats()
 	round_number += 1
 	order = initiative()
 	turn = 0
-	ap = 2 if actor().enemy else 3
+	while actor().hp == 0:
+		_finish_turn(actor())
+		turn += 1
+	ap = actor().max_ap
+	actor().effects.erase("char.rogue.4")
+
+
+func _queue_summons() -> void:
+	var boss: Dictionary = units[Enemies.BOSS]
+	if boss.hp <= 0: return
+	summon_clock += 1
+	var low: bool = boss.hp * 2 < boss.max_hp
+	if summon_clock < (2 if summons > 0 and low else 3): return
+	summon_clock = 0
+	var points := [Vector2i(11,2),Vector2i(11,7),Vector2i(10,9)]
+	for i in (3 if low else 2):
+		summons += 1
+		queued_bats.append({"id":"enemy.bat.%d" % summons,"template":"enemy.screech_bat",
+			"pos":points[i],"label":"蝠%d" % summons})
+
+
+func _deploy_bats() -> void:
+	var occupied_cells := occupied()
+	while not queued_bats.is_empty():
+		var panel: Dictionary = queued_bats.front()
+		var chosen := Enemies.NONE
+		var nearest := 999
+		for y in grid.bounds.size.y:
+			for x in grid.bounds.size.x:
+				var pos := Vector2i(x,y)
+				if not grid.open(pos) or occupied_cells.has(pos): continue
+				var distance := BattleGrid.distance(pos,panel.pos)
+				if distance < nearest:
+					nearest = distance
+					chosen = pos
+		if chosen == Enemies.NONE: return
+		queued_bats.pop_front()
+		panel.pos = chosen
+		occupied_cells[chosen] = panel.id
+		_add_unit(panel)
+
+
+func boss_dead() -> bool:
+	for unit in units.values():
+		if unit.template == "enemy.ruin_devourer" and unit.hp <= 0: return true
+	return false
+
+
+func walk(unit: Dictionary, path: Array) -> void:
+	for pos in path:
+		var delta: Vector2i = pos - unit.pos
+		if delta.x != delta.y: unit.facing = signi(delta.x - delta.y)
+		unit.pos = pos
+		unit.moved = true
+
+
+func _finish_turn(unit: Dictionary) -> void:
+	Skills.expire(self,unit)
+	if unit.template == Enemies.BOSS: Enemies.telegraph(self,unit)
+	unit.casts.clear()
+	unit.effects.erase("pierced")
+	if mud.get("source") == unit.id and mud.until <= round_number: mud.clear()
+	unit.used = false
+	unit.moved = false
+	unit.slow = false
+	unit.fatigue = maxi(0, unit.fatigue - 1)
+	unit.weak = maxi(0, unit.weak - 1)
 
 
 func _advance() -> void:
+	_finish_turn(actor())
 	ap = 0
 	while turn + 1 < order.size():
 		turn += 1
 		if actor().hp > 0:
-			ap = 2 if actor().enemy else 3
+			ap = actor().max_ap
+			actor().effects.erase("char.rogue.4")
 			return
+		_finish_turn(actor())
+	for unit in units.values():
+		if unit.dying > 0 and unit.down_round < round_number:
+			unit.dying -= 20
+			if unit.dying <= 0:
+				unit.dying = 0
+				unit.retired = true
+				Skills.expire(self,unit,true)
 	_next_round()
+
+
+func _hurt(unit: Dictionary, amount: int) -> void:
+	unit.hp = maxi(0, unit.hp - amount)
+	if unit.hp == 0:
+		unit.effects.clear()
+		if unit.enemy: Skills.expire(self,unit,true)
+		if mud.get("source") == unit.id: mud.clear()
+	if unit.hp == 0 and not unit.enemy:
+		unit.dying = [100, 70, 40, 20][mini(unit.downs, 3)]
+		unit.downs += 1
+		unit.down_round = round_number
+		unit.slow = false
+
+
+static func budget(unit: Dictionary) -> int:
+	var slow := 2 if unit.effects.has("char.mage.2") or unit.effects.has("char.ranger.3") else int(unit.slow)
+	return maxi(0, unit.stride - int(unit.weak > 0) - slow)
+
+
+func _mud_allowed(u: Dictionary, path: Array) -> bool:
+	if mud.is_empty() or path.size() <= budget(u)-2: return true
+	if u.pos in mud.area: return false
+	for pos in path:
+		if pos in mud.area: return false
+	return true
+
+
+# Every path either pays the mud penalty once or avoids the area entirely.
+# Try the normal shortest path first, then find the shortest dry alternative.
+func move_route(points: Array) -> Array:
+	var u := actor()
+	var cells := occupied()
+	var route := grid.via(u.pos,points,cells,budget(u))
+	if route.is_empty() or _mud_allowed(u,route): return route
+	if u.pos in mud.area: return []
+	for cell in mud.area: cells[cell] = true
+	return grid.via(u.pos,points,cells,budget(u))
 
 
 func reachable(points: Array = []) -> Dictionary:
 	var u := actor()
-	var cells := occupied()
-	var route := grid.via(u.pos, points, cells, u.stride)
-	if route.is_empty() and not points.is_empty():
-		return {}
-	var options := grid.paths(u.pos if points.is_empty() else points.back(), cells, u.stride - route.size())
-	options.erase(u.pos if points.is_empty() else points.back())
+	var route := move_route(points)
+	if route.is_empty() and not points.is_empty(): return {}
+	var start: Vector2i = u.pos if points.is_empty() else points.back()
+	var options := grid.paths(start,occupied(),budget(u)-route.size())
+	options.erase(start)
+	if not mud.is_empty():
+		for pos in options.keys():
+			if _mud_allowed(u,route + options[pos]): continue
+			var alternate := move_route(points + [pos])
+			if alternate.is_empty(): options.erase(pos)
+			else: options[pos] = alternate.slice(alternate.find(start)+1)
 	return options
 
 
-static func attack_stats(source: Dictionary, target: Dictionary) -> Dictionary:
+static func damage(source: Dictionary, target: Dictionary, base: int) -> int:
+	var growth := 100 if source.enemy else 100 + 5 * maxi(0, source.primary - source.base_primary)
+	var level := 100 + 20 * (int(source.level) - 1)
+	var fatigue := 75 if source.fatigue == 1 else 100
+	var weakness := 75 if source.weak > 0 else 100
+	var armor := maxi(0, target.defense - (2 if target.effects.has("char.guard.3") else int(target.effects.has("pierced"))))
+	var reduction := 2 if source.effects.has("weaken") else 0
+	return maxi(1, floori(base * level * growth * fatigue * weakness / 100000000.0) - armor - reduction)
+
+
+static func attack_stats(source: Dictionary, target: Dictionary, base := 4) -> Dictionary:
 	var aim := (80 if source.enemy else 85) + 2 * floori((source.primary - 10) / 2.0)
 	var dodge := maxi(0, 2 * floori((target.agility - 10) / 2.0))
-	# Opening panels are level 1, with primary attributes at creation values.
-	return {"chance": clampi(aim - dodge, 5, 95), "damage": maxi(1, 4 - target.defense)}
+	return {"chance": clampi(aim - dodge, 5, 95), "damage": damage(source, target, base)}
 
 
-func preview(action: String, cell: Vector2i = Vector2i.ZERO, via: Array = []) -> Dictionary:
+func preview(action: String, cell: Vector2i = Vector2i.ZERO, via: Array = [], skill_key: String = "") -> Dictionary:
 	if phase != "active" or ap <= 0:
 		return _reject("当前不能行动")
 	var u := actor()
@@ -107,20 +264,40 @@ func preview(action: String, cell: Vector2i = Vector2i.ZERO, via: Array = []) ->
 		"end":
 			plan.cost = ap
 		"move":
-			var route := grid.via(u.pos, via + [cell], occupied(), u.stride)
+			var route := move_route(via + [cell])
 			if route.is_empty():
 				return _reject("无法到达，请选择高亮空格")
 			plan.route = route
-		"attack":
+		"aid":
+			var id: String = occupied().get(cell, "")
+			if u.enemy or ap < 2 or id.is_empty() or units[id].dying <= 0:
+				return _reject("急救需要 2 AP，请选择倒地队友")
+			if BattleGrid.distance(u.pos, cell) != 1 or not grid.visible(u.pos, cell):
+				return _reject("请移动到倒地队友相邻的一格")
+			plan.cost = 2
+			plan.target = id
+			Skills.rescue(self,plan,units[id],1)
+		"special":
+			return Enemies.prepare(self,plan)
+		"skill":
+			return Skills.prepare(self, plan, u.id + ".1" if skill_key.is_empty() else skill_key)
+		"attack", "pin":
 			var id: String = occupied().get(cell, "")
 			if id.is_empty() or units[id].enemy == u.enemy or units[id].hp <= 0:
 				return _reject("请选择存活的敌人")
-			if BattleGrid.distance(u.pos, cell) > u.reach:
-				return _reject("超出普攻射程，请先靠近")
-			if not grid.visible(u.pos, cell):
-				return _reject("石墙阻挡了视线")
+			if BattleGrid.distance(u.pos,cell) > u.reach or not grid.visible(u.pos,cell):
+				return _reject("超出射程或视线被阻挡")
+			var base := 4
+			if action == "pin":
+				if u.template != "enemy.slinger" or u.used: return _reject("无法再次牵制")
+				plan.label = "牵制"
+			elif u.template == "enemy.short_blade" and allies_near(cell,u) >= 2:
+				base += 2
+			var hit := Skills.strike(self,u,units[id],"",base)
 			plan.target = id
-			plan.merge(attack_stats(u, units[id]))
+			plan.hits = [hit]
+			plan.chance = hit.chance
+			plan.damage = hit.damage
 		_:
 			return _reject("未知行动")
 	return plan
@@ -129,46 +306,50 @@ func preview(action: String, cell: Vector2i = Vector2i.ZERO, via: Array = []) ->
 func execute(plan: Dictionary, enemy_turn: bool = false) -> Dictionary:
 	if not plan.get("ok", false) or phase != "active" or actor().enemy != enemy_turn:
 		return _reject("当前无法执行此行动")
-	if not plan.get("action") is String or not plan.get("cell") is Vector2i or not plan.get("via") is Array:
+	if not plan.get("action") is String or not plan.get("cell") is Vector2i or not plan.get("via") is Array or not plan.get("skill","") is String:
 		return _reject("行动信息不完整，请重新选择")
-	var checked := preview(plan.action, plan.cell, plan.via)
+	var checked := preview(plan.action, plan.cell, plan.via, plan.get("skill",""))
 	if not checked.recursive_equal(plan, 8):
 		return _reject("战况已变化，请重新选择")
 	var u := actor()
 	var text: String = u.label + "  结束行动"
-	if plan.action == "attack":
-		var target: Dictionary = units[plan.target]
-		var roll := campaign.roll_range(STREAM, 1, 100, campaign.campaign_id.hash())
-		if not roll.ok:
-			return _reject("命中随机流异常")
-		checked.roll = roll.value
-		checked.hit = roll.value <= plan.chance
-		checked.loss = mini(target.hp, plan.damage) if checked.hit else 0
-		target.hp -= checked.loss
-		var effect := "−%d" % checked.loss if checked.hit else "未命中"
-		text = "%s → %s  %s  (%d/%d)" % [u.label, target.label, effect, roll.value, plan.chance]
 	if plan.action == "move":
+		walk(u,plan.route)
 		text = "%s  移至 (%d, %d)" % [u.label, plan.cell.x, plan.cell.y]
-	if plan.action != "end":
+	elif plan.action != "end":
+		var stream: Dictionary = campaign.random_streams.get(STREAM,{})
+		if not stream.is_empty() and (not str(stream.get("state","")).is_valid_int() or not str(stream.get("seed","")).is_valid_int()):
+			return _reject("命中随机流异常")
+		if plan.action == "aid": checked.label = "急救"
 		var delta: Vector2i = plan.cell - u.pos
-		if delta.x != delta.y:
-			u.facing = signi(delta.x - delta.y)
-	if plan.action == "move":
-		u.pos = plan.cell
+		if delta.x != delta.y: u.facing = signi(delta.x - delta.y)
+		text = Skills.resolve(self,checked)
+		text += Enemies.after(self,checked)
+	if training:
+		var path := []
+		for step in plan.via: path.append([step.x,step.y])
+		journal.append([plan.action,plan.cell.x,plan.cell.y,path,plan.get("skill","")])
 	ap -= checked.cost
 	revision += 1
 	checked.event_id = "%s.%d" % [OPENING.encounter_id, revision]
 	history.append(text)
 	if history.size() > 100:
 		history.pop_front()
-	if living(true).is_empty():
+	if boss_dead() or (living(true).is_empty() and not living(false).is_empty()):
 		phase = "victory"
-		_award()
+		# Leave HP, MP, revival weakness and pending fatigue on the result.
+		for unit in units.values():
+			unit.effects.clear()
+			unit.slow = false
+		mud.clear()
+		warning = Enemies.NONE
+		queued_bats.clear()
+		if not training: _award()
 	elif living(false).is_empty():
 		phase = "defeat"
 	if phase != "active":
 		ap = 0
-	elif ap == 0:
+	elif ap == 0 or u.hp <= 0:
 		_advance()
 	return checked
 
@@ -183,6 +364,62 @@ func _award() -> void:
 	campaign.applied_settlement_ids.append(REWARD)
 
 
+func allies_near(cell: Vector2i, source: Dictionary) -> int:
+	var count := 0
+	for unit in living(source.enemy):
+		if source.template == "enemy.short_blade" and unit.template not in ["enemy.raider","enemy.shaman","enemy.slinger","enemy.short_blade"]:
+			continue
+		if unit.id != source.id and BattleGrid.distance(cell, unit.pos) == 1:
+			count += 1
+	return count
+
+
+func enemy_intent() -> Dictionary:
+	if phase != "active" or not actor().enemy:
+		return _reject("当前没有敌方行动")
+	var u := actor()
+	var special := Enemies.pick(self)
+	if not special.is_empty(): return special
+	var best := {}
+	var high := -1
+	var ranged: bool = u.template == "enemy.slinger"
+	var action := "pin" if ranged and not u.used else "attack"
+	var nearest := 99
+	for target in living(false):
+		if grid.visible(u.pos, target.pos):
+			nearest = mini(nearest, BattleGrid.distance(u.pos, target.pos))
+	for target in living(false):
+		var plan := preview(action, target.pos)
+		if not plan.ok:
+			continue
+		var score := 100 if plan.hits[0].loss >= target.hp else 0
+		if u.template == "enemy.short_blade":
+			score += 30 if target.hp < target.max_hp else 0
+			score += 20 if allies_near(target.pos, u) > 0 else 0
+		if ranged:
+			score += 20 if allies_near(target.pos, target) == 0 else 0
+			score += 15 if target.role in ["法师", "牧师"] else 0
+		if BattleGrid.distance(u.pos, target.pos) == nearest:
+			score += 10
+		if score > high or (score == high and target.id < best.target):
+			best = plan
+			high = score
+	if ranged and nearest == 1 and ap > 1 and high < 100:
+		var escape: Vector2i = u.pos
+		var margin := 1
+		for cell in reachable():
+			var closest := 99
+			for target in living(false):
+				closest = mini(closest, BattleGrid.distance(cell, target.pos))
+			var aim: Vector2i = units[best.target].pos
+			if closest > margin and BattleGrid.distance(cell, aim) <= u.reach and grid.visible(cell, aim):
+				margin = closest
+				escape = cell
+		if escape != u.pos:
+			return preview("move", escape)
+	return approach() if best.is_empty() else best
+
+
 # The first firing position reached by BFS wins. If it is beyond the current
 # movement allowance, walk the same path up to the allowance and re-evaluate.
 func approach() -> Dictionary:
@@ -195,8 +432,12 @@ func approach() -> Dictionary:
 				continue
 			if cell == u.pos:
 				return preview("attack", target.pos)
+			if budget(u) == 0:
+				return preview("end")
 			var path: Array = paths[cell]
-			return preview("move", path[mini(path.size(), u.stride) - 1])
+			for length in range(mini(path.size(), budget(u)),0,-1):
+				var plan := preview("move",path[length-1])
+				if plan.ok: return plan
 	return preview("end")
 
 

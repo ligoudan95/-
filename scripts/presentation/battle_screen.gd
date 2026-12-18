@@ -7,7 +7,9 @@ const EDGE := Color("385159")
 const KEYS := {"accept": KEY_ENTER, "cancel": KEY_ESCAPE, "end": KEY_SPACE,
 	"right": KEY_RIGHT, "left": KEY_LEFT, "up": KEY_UP, "down": KEY_DOWN,
 	"path": KEY_R, "clear": KEY_BACKSPACE, "log": KEY_TAB, "pause": KEY_P,
-	"save": KEY_S, "load": KEY_L, "slot": KEY_C, "abandon": KEY_A, "finish": KEY_F}
+	"save": KEY_S, "load": KEY_L, "slot": KEY_C, "abandon": KEY_A, "finish": KEY_F,
+	"slot_1":KEY_1,"slot_2":KEY_2,"slot_3":KEY_3,"slot_4":KEY_4,"slot_5":KEY_5,
+	"aid":KEY_H,"train":KEY_T,"party":KEY_Q,"master":KEY_M,"level":KEY_U}
 const MOVES := {"right": Vector2i.RIGHT, "left": Vector2i.LEFT, "up": Vector2i.UP, "down": Vector2i.DOWN}
 var buttons := {}
 var slot := 1
@@ -43,7 +45,11 @@ func _reset_cursor() -> void:
 	pending.clear()
 	points.clear()
 	manual = false
-	delay = 0.75
+	mode = ""
+	skill_key = ""
+	secondary.clear()
+	intent = b.enemy_intent() if b.phase == "active" and b.actor().enemy else {}
+	delay = 1.05
 	queue_redraw()
 
 
@@ -52,7 +58,7 @@ func _process(delta: float) -> void:
 		return
 	delay -= delta
 	if delay <= 0:
-		var result := b.execute(b.approach(), true)
+		var result := b.execute(intent, true)
 		message = "" if result.ok else result.message
 		_reset_cursor()
 
@@ -80,8 +86,10 @@ func _input(event: InputEvent) -> void:
 		if not overlay.is_empty() or b.phase != "active" or b.actor().enemy:
 			return
 		var cell := cell_at(mouse)
+		# Keep the center of the walkable tile behind a sprite clickable.
+		var tile_center := mouse.distance_to(center(cell)) <= 9.0
 		for target in b.living(true):
-			if Rect2(center(target.pos) - Vector2(15,45),Vector2(30,45)).has_point(mouse):
+			if mode != "aid" and not tile_center and Rect2(center(target.pos) - Vector2(15,45),Vector2(30,45)).has_point(mouse):
 				cell = target.pos
 		if not b.grid.bounds.has_point(cell):
 			return
@@ -94,6 +102,12 @@ func _input(event: InputEvent) -> void:
 func _action(key: String) -> void:
 	queue_redraw()
 	message = ""
+	if overlay == "training":
+		_setup_action("reset" if key == "path" else key)
+		return
+	if key == "train" and overlay.is_empty() and (b.phase != "active" or b.training):
+		_open_training()
+		return
 	if not overlay.is_empty():
 		if key in ["cancel", "pause", "log"]:
 			overlay = ""
@@ -114,17 +128,20 @@ func _action(key: String) -> void:
 		elif overlay == "log" and key in ["up","down"]:
 			log_offset = clampi(log_offset + (1 if key == "up" else -1), 0, maxi(0,b.history.size()-10))
 		return
-	if key == "cancel" and (not pending.is_empty() or manual):
+	if key == "cancel" and (not pending.is_empty() or manual or not mode.is_empty()):
 		pending.clear()
+		secondary.clear()
+		skill_key = ""
 		points.clear()
 		manual = false
+		mode = ""
 		return
 	if key in ["log", "pause", "cancel"]:
 		overlay = "log" if key == "log" else "pause"
 		log_offset = 0
 		return
 	if key in ["save", "load", "slot"]:
-		if not pending.is_empty() or manual or (b.phase == "active" and b.actor().enemy):
+		if not pending.is_empty() or manual or not mode.is_empty() or (b.phase == "active" and b.actor().enemy):
 			message = "请先结束预览或等待敌方行动完成"
 		elif key == "slot":
 			slot = slot % 3 + 1
@@ -158,7 +175,40 @@ func _action(key: String) -> void:
 		var next: Vector2i = cursor + MOVES[key]
 		if b.grid.bounds.has_point(next):
 			cursor = next
+	elif key.begins_with("slot_") or key == "aid":
+		var u := b.actor()
+		if key == "aid":
+			if b.ap < 2:
+				message = "急救需要 2 AP"
+				return
+			skill_key = ""
+			mode = "aid"
+		else:
+			var index := int(key.right(1))-1
+			if index >= u.equipped.size(): return
+			var chosen: String = u.equipped[index]
+			message = Skills.skill_error(b,u,chosen)
+			if not message.is_empty(): return
+			skill_key = chosen
+			mode = "skill"
+		secondary.clear()
+		manual = false
+		points.clear()
+		cursor = u.pos
+		var suggestions := []
+		for target in b.units.values(): suggestions.append(target.pos)
+		if mode == "skill" and skill_key in ["char.rogue.2","char.ranger.4","char.mage.5","char.priest.4"]:
+			for pos in b.grid.paths(u.pos,{},6): suggestions.append(pos)
+		message = "没有合法目标，请先移动或按 Esc 取消"
+		for pos in suggestions:
+			if b.preview(mode,pos,[],skill_key).ok:
+				cursor = pos
+				message = ""
+				break
 	elif key == "path":
+		secondary.clear()
+		skill_key = ""
+		mode = ""
 		manual = not manual
 		points.clear()
 	elif key == "clear":
@@ -168,16 +218,22 @@ func _action(key: String) -> void:
 	elif key in ["accept", "finish"]:
 		var occupied := b.occupied()
 		var action := "attack" if occupied.has(cursor) and not manual else "move"
+		if not mode.is_empty():
+			action = mode
 		var waypoints := points.duplicate()
 		if manual and not waypoints.is_empty() and (cursor == waypoints.back() or key == "finish"):
 			cursor = waypoints.pop_back()
 			key = "finish"
-		var plan := b.preview(action,cursor,waypoints)
+		var plan := b.preview(action,cursor,waypoints,skill_key) if secondary.is_empty() else b.preview("skill",secondary.cell,[cursor],skill_key)
 		if not plan.ok:
 			message = plan.message
-		elif manual and key != "finish" and plan.route.size() < b.actor().stride:
+		elif secondary.is_empty() and (plan.has("exit_path") or plan.has("recipient")):
+			secondary = plan
+			cursor = b.actor().pos
+		elif manual and key != "finish" and plan.route.size() < BattleService.budget(b.actor()):
 			points.append(cursor)
 		else:
+			secondary = {}
 			pending = plan
 
 
@@ -201,16 +257,21 @@ func _draw() -> void:
 	draw_line(Vector2(24,75),Vector2(1256,75),EDGE,1)
 	diamond(Vector2(44,38),GOLD,0.52,2)
 	diamond(Vector2(44,38),GOLD,0.24)
-	text(81,48,"林道初遇",27,PAPER)
-	text(230,46,"委托一   /   林间救援",17,DIM)
-	text(474,47,"击败全部哥布林    %d / 3" % (3-b.living(true).size()),18,GOLD)
+	text(81,48,"技能演练" if b.training else "林道初遇",27,PAPER)
+	if b.training:
+		_button("train",222,18,212,"重新整备   T")
+	else:
+		text(230,46,"委托一   /   林间救援",17,DIM)
+	text(474,47,"击败吞噬者  ·  召唤 %d/%d" % [b.summon_clock,2 if b.summons and b.units["enemy.ruin_devourer"].hp < 65 else 3] if b.units.has("enemy.ruin_devourer") else "击败全部敌人    %d / 3" % (3-b.living(true).size()),18,GOLD)
 	_button("slot",749,18,100,"槽位 %d   C" % slot)
 	_button("save",858,18,124,"保存  Ctrl+S")
 	_button("load",991,18,124,"读取  Ctrl+L")
 	_button("log",1124,18,131,"战报  Tab")
 	_sidebar()
 	_footer()
-	if not overlay.is_empty():
+	if overlay == "training":
+		_training_room()
+	elif not overlay.is_empty():
 		_modal()
 
 
@@ -220,29 +281,43 @@ func _sidebar() -> void:
 	var titles := {"deployment":"战前部署", "active":"第 %02d 轮" % b.round_number,
 		"victory":"战斗胜利", "defeat":"全员倒地", "abandoned":"已放弃战斗"}
 	text(950,135,titles[b.phase],25,GOLD)
-	text(1128,134,"行动顺序",17,DIM)
-	for i in b.order.size():
+	text(1128,134,"行动顺序" if b.order.size()<=7 else "顺序 %d/%d" % [b.turn+1,b.order.size()],16,DIM)
+	var first := clampi(b.turn-2,0,maxi(0,b.order.size()-7))
+	for i in range(first,mini(first+7,b.order.size())):
 		var u: Dictionary = b.units[b.order[i]]
-		var y := 155 + i*49
+		var y := 150 + (i-first)*43
 		var current: bool = i == b.turn and b.phase in ["deployment","active"]
 		var accent := RED if u.enemy else MINT
 		if current:
-			draw_rect(Rect2(940,y,304,46),Color("30494c"))
-			draw_rect(Rect2(940,y,4,46),GOLD)
+			draw_rect(Rect2(940,y,304,41),Color("30494c"))
+			draw_rect(Rect2(940,y,4,41),GOLD)
 		text(954,y+29,"敌" if u.enemy else "我",15,accent)
 		text(984,y+29,u.label,18,PAPER if u.hp else DIM)
-		text(1062,y+28,"敏 %d" % u.agility,15,DIM)
+		var status := "敏 %d" % u.agility
+		if u.retired: status = "重伤"
+		elif u.dying > 0: status = "濒死%d" % u.dying
+		elif u.weak > 0: status = "虚弱%d" % u.weak
+		elif u.slow: status = "牵制"
+		elif u.fatigue > 0: status = "疲劳" if u.fatigue == 1 else "将疲劳"
+		elif Skills.shield(u): status = "盾 %d" % Skills.shield(u)
+		elif not u.effects.is_empty():
+			var tag: String = u.effects.keys()[0]
+			status = Catalog.skills[tag].label if Catalog.skills.has(tag) else {"weaken":"削弱","screech":"尖啸","pierced":"穿甲"}.get(tag,"状态")
+		text(1062,y+28,status,14,GOLD if not status.begins_with("敏") else DIM)
 		text(1140,y+23,"%d / %d" % [u.hp,u.max_hp],15,PAPER,88)
 		draw_rect(Rect2(1140,y+31,88,5),INK)
 		draw_rect(Rect2(1140,y+31,88.0*u.hp/u.max_hp,5),accent)
 	draw_line(Vector2(950,463),Vector2(1234,463),EDGE,1)
 	text(950,498,"战况记录",18,GOLD)
-	if b.history.is_empty():
+	if b.history.is_empty() and not b.training:
 		text(950,535,"陆砚、闻星、乔芽已就位。",16,PAPER)
 		text(950,569,"绕过石墙，从上下两路接敌。",16,DIM)
 		text(950,603,"小心投石手，射程 5 格。",16,DIM)
 	for i in mini(5,b.history.size()):
-		text(950,672-33*i,b.history[-1-i],15,PAPER if i == 0 else DIM)
+		var line: String = b.history[-1-i]
+		if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > 285:
+			line = line.left(18) + "…"
+		text(950,672-33*i,line,15,PAPER if i == 0 else DIM)
 
 
 func _footer() -> void:
@@ -252,11 +327,15 @@ func _footer() -> void:
 	var hint := "敏捷高者先行动。每回合 3 AP，移动和普攻各消耗 1 AP。"
 	match b.phase:
 		"deployment":
-			_button("accept",714,633,178,"开始战斗   Enter",true)
+			_button("train",522,633,180,"技能演练   T",true)
+			_button("accept",714,633,178,"初遇战   Enter")
 		"victory", "abandoned":
 			title = "林道已清理" if b.phase == "victory" else "已撤出林道"
 			hint = "参战队员各获得 %d 经验。" % BattleService.OPENING.experience if b.phase == "victory" else "未获得战斗经验。"
-			_button("accept",714,633,178,"新战斗   Enter",true)
+			if b.training:
+				title = "演练完成" if b.phase == "victory" else "演练结束"
+				hint = "可重新整备队伍，演练不发放战役经验。"
+			_button("accept",714,633,178,"回到部署   Enter",true)
 		"defeat":
 			title = "队伍失去行动能力"
 			hint = "重试将恢复到战前部署，保留已完成的教学。"
@@ -266,16 +345,42 @@ func _footer() -> void:
 			var u := b.actor()
 			title = "%s  ·  %s     %d AP" % [u.label,u.role,b.ap]
 			hint = "方向键移动光标，点击或 Enter 选中空格移动、选中敌人普攻。"
+			if u.max_mp > 0:
+				title += "    魔力 %d/%d" % [u.mp,u.max_mp]
+			if u.weak > 0: title += "   虚弱"
+			if u.slow: title += "   牵制"
+			if u.fatigue == 1: title += "   疲劳"
 			if u.enemy:
-				hint = "敌方行动中…"
+				match intent.action:
+					"move": hint = "敌方意图   ·   移至 (%d, %d)" % [intent.cell.x, intent.cell.y]
+					"end": hint = "敌方意图   ·   等待"
+					"special": hint = "敌方意图   ·   %s   ·   红色高亮区域   ·   2 AP" % intent.label
+					_: hint = "敌方意图   ·   %s %s   ·   命中率 %d%%   ·   伤害 %d" % [intent.get("label", "普攻"), b.units[intent.target].label, intent.chance, intent.damage]
 			elif not pending.is_empty():
 				match pending.action:
-					"attack":
-						hint = "普攻 %s   ·   1 AP   ·   命中率 %d%%   ·   命中伤害 %d" % [b.units[pending.target].label,pending.chance,pending.damage]
+					"aid":
+						hint = "急救 %s   ·   2 AP   ·   恢复 %d 生命，虚弱 2 回合" % [b.units[pending.target].label,pending.heal]
+						if pending.get("instinct",false): hint += "   急救本能 · 自身 +%d" % pending.heals[u.id]
+					"skill":
+						title = "%s    %d AP" % [pending.label,pending.cost]
+						if pending.mp > 0: title += "    魔力 −%d" % pending.mp
+						hint = Skills.TIPS[pending.skill]
+						if pending.get("kill_required",false): hint = "退出路径经过敌人，需击败目标"
+						if pending.has("recipient"): hint = "消耗印记后治疗 " + b.units[pending.recipient].label
+						_preview_targets()
 					"move": hint = "移至 (%d, %d)    ·    1 AP" % [cursor.x,cursor.y]
 					"end": hint = "结束当前回合？剩余的 %d AP 将清零。" % b.ap
 				_button("cancel",574,633,126,"取消  Esc")
 				_button("accept",714,633,178,"确认   Enter",true)
+			elif not mode.is_empty():
+				hint = "急救  ·  2 AP  ·  请选择相邻的倒地队友"
+				if mode == "skill":
+					var skill: Dictionary = Catalog.skills[skill_key]
+					title = "%s    %d AP    魔力 %d    射程 %d" % [skill.label,skill.ap + int(u.effects.has("screech")),skill.mp,skill.reach]
+					hint = Skills.TIPS[skill_key] + "   ·   选高亮格"
+					if not secondary.is_empty(): hint = "选择治疗对象，默认自己" if secondary.has("recipient") else "选择退出格，选自己可原地结束"
+				_button("cancel",574,633,126,"取消  Esc")
+				_button("accept",714,633,178,"预览   Enter",true)
 			elif manual:
 				hint = "逐格选路线点，再次选中末点预览。Backspace 清空，Esc 取消。"
 				_button("clear",594,633,106,"清空")
@@ -284,10 +389,22 @@ func _footer() -> void:
 				var id: String = b.occupied().get(cursor, "")
 				if not id.is_empty() and id != u.id:
 					var other: Dictionary = b.units[id]
-					title += "      /      %s   HP %d/%d   射程 %d" % [other.label,other.hp,other.max_hp,other.reach]
-				_button("path",564,633,136,"手动路线   R")
-				_button("end",714,633,178,"结束回合  Space")
-	text(48,645,title,21,PAPER)
+					hint = "%s   HP %d/%d   射程 %d" % [other.label,other.hp,other.max_hp,other.reach]
+					if other.dying: hint += "   濒死 %d" % other.dying
+					if other.enemy: hint += "   " + Catalog.enemies[other.template].special.left(18)
+				else:
+					hint = "选空格移动，选敌人普攻。Enter 确认，Esc 取消。"
+				for i in u.equipped.size():
+					var k: String = u.equipped[i]
+					var skill: Dictionary = Catalog.skills[k]
+					_button("slot_"+str(i+1),357+i*135,614,129,"%d  %s" % [i+1,skill.label],Skills.skill_error(b,u,k).is_empty())
+				_button("aid",564,656,90,"急救 H")
+				_button("path",662,656,98,"路线 R")
+				_button("end",768,656,123,"结束 Space")
+				if b.training and (id.is_empty() or id==u.id): hint = "点击技能或按 1–4 选招，选空格移动，选敌人普攻。"
+				if u.equipped.is_empty(): hint = "未装配技能，按 T 重新整备。"
+				if b.warning.x>=0: hint = "震荡预警！下次首领行动时攻击红色十字区域。"
+	text(44,643,title,16 if title.length() > 17 else 19,PAPER)
 	text(48,679,hint if message.is_empty() else message,15,DIM if message.is_empty() else GOLD)
 
 
@@ -302,10 +419,160 @@ func _modal() -> void:
 	text(420,y+50,titles[overlay],23,GOLD)
 	if overlay == "log":
 		for i in mini(10,b.history.size()):
-			text(420,y+410-i*35,b.history[-1-i-log_offset],17,PAPER)
-		if b.history.is_empty():
+			text(420,y+410-i*35,b.history[-1-i-log_offset],14,PAPER)
+		if b.history.is_empty() and not b.training:
 			text(420,y+114,"尚无行动记录",17,DIM)
 	if overlay in ["abandon","load","save"]:
 		text(420,y+97,"确认后将无法撤销此操作。",16,DIM)
 		_button("cancel",420,648-y,190,"取消   Esc")
 	_button("accept",668,648-y,190,"继续   Enter" if overlay in ["pause","log"] else "确认   Enter",true)
+
+
+func _preview_targets() -> void:
+	draw_rect(Rect2(943,468,302,219),PANEL)
+	text(952,495,"效果预览",17,GOLD)
+	var y := 528
+	for hit in pending.hits:
+		var t: Dictionary = b.units[hit.id]
+		var name: String = t.label if t.enemy else "误伤 " + t.label
+		text(952,y,"%s   %d%%   伤害 %d  扣血 %d" % [name,hit.chance,hit.damage,hit.loss],15,PAPER if t.enemy else RED)
+		y += 29
+	for id in pending.get("splash",{}):
+		text(952,y,"击杀爆炸   %s −%d" % [b.units[id].label,pending.splash[id]],15,RED)
+		y += 29
+	for id in pending.heals:
+		text(952,y,"%s   +%d HP" % [b.units[id].label,pending.heals[id]],16,MINT)
+		y += 29
+	if pending.get("backstab",false): text(952,y,"背向加伤 +4 已计入",15,GOLD)
+	if pending.has("shield"): text(952,y,"%s   护盾 +%d" % [b.units[pending.target].label,pending.shield_gain],16,MINT)
+	elif pending.skill in Skills.MARKS: text(952,y,"标记  " + b.units[pending.target].label,16,MINT)
+	elif pending.has("route"): text(952,y,"位移 %d 格，近战增伤 +4" % pending.route.size(),16,MINT)
+
+
+# Training setup is a modal draft. Editing it never modifies a live battle.
+var draft: BattleSession.Party
+var selected := 0
+var promotion := {}
+const HEROES := ["char.guard","char.mage","char.rogue","char.ranger","char.priest"]
+const Catalog := CharacterProgression.CATALOG
+const Skills := BattleService.Skills
+
+
+func _open_training() -> void:
+	draft = BattleSession.Party.new(game.party.state.campaign_id if game.party else "")
+	if game.party: draft.restore(game.party.config())
+	selected = 0
+	promotion = {}
+	overlay = "training"
+
+
+func _setup_action(key: String) -> void:
+	var id: String = HEROES[selected]
+	var m: Dictionary = draft.state.member_states[id]
+	if not promotion.is_empty():
+		if key == "accept": draft.level_up(promotion)
+		if key in ["accept","cancel"]: promotion = {}
+		return
+	if key.begins_with("hero"):
+		selected = int(key.right(1))
+	elif key in ["up","down"]:
+		selected = posmod(selected + (1 if key == "down" else -1),5)
+	elif key == "cancel":
+		overlay = ""
+	elif key == "party":
+		if id in draft.team: draft.team.erase(id)
+		elif draft.team.size() == 4: message = "队伍已满，请先让一名已出战队员离队"
+		else: draft.team.append(id)
+	elif key in ["right","left"]:
+		draft.group = posmod(draft.group + (1 if key == "right" else -1),draft.GROUPS.size())
+	elif key in ["master","reset"]:
+		draft.reset(id,key == "master")
+	elif key == "level":
+		promotion = CharacterProgression.preview(draft.state,id)
+		if promotion.is_empty(): message = "已达 Demo 等级上限"
+	elif key.begins_with("slot_"):
+		var node := int(key.right(1))
+		var skill := id + "." + str(node)
+		if not skill in m.learned:
+			if not CharacterProgression.learn(m,id,node): message = "请检查等级、技能点和前置技能"
+			else: message = "已学习，再点一次可装配"
+		else:
+			var slots: Array = m.equipped.duplicate()
+			if skill in slots: slots.erase(skill)
+			else: slots.append(skill)
+			if not CharacterProgression.equip(m,slots): message = "已有四个技能，请先卸下一个"
+	elif key == "accept":
+		if draft.team.is_empty():
+			message = "至少选择一名队员"
+			return
+		game.train(draft)
+		overlay = ""
+		_reset_cursor()
+
+
+func _training_room() -> void:
+	buttons.clear()
+	draw_rect(Rect2(-1000,-1000,3500,2800),Color("08151bea"))
+	draw_rect(Rect2(50,32,1180,656),PANEL)
+	draw_rect(Rect2(50,32,1180,656),EDGE,false,2)
+	text(86,87,"技能演练",30,GOLD)
+	text(245,84,"独立练习  /  五级试用或从一级培养  /  不发战役奖励",17,DIM)
+	_button("cancel",1054,55,140,"返回   Esc")
+	draw_line(Vector2(86,115),Vector2(1194,115),EDGE,2)
+	text(86,150,"出战队伍   %d / 4" % draft.team.size(),19,MINT)
+	text(296,150,"↑ ↓",17,DIM)
+	for i in HEROES.size():
+		var id: String = HEROES[i]
+		var hero: Dictionary = Catalog.heroes[id]
+		var y := 168 + i * 54
+		_button("hero"+str(i),86,y,255,"%s  %s     Lv.%d    %s" % [hero.label,hero.role,draft.state.member_states[id].level,"出战" if id in draft.team else "候补"],i == selected)
+	var id: String = HEROES[selected]
+	var hero: Dictionary = Catalog.heroes[id]
+	var m: Dictionary = draft.state.member_states[id]
+	_button("party",86,448,255,"移出队伍   Q" if id in draft.team else "加入队伍   Q")
+	text(86,533,"对手   ·   " + draft.NAMES[draft.group],19,GOLD)
+	var names := PackedStringArray()
+	for foe in draft.GROUPS[draft.group]: names.append(Catalog.enemies["enemy."+foe].label.replace("哥布林",""))
+	text(86,565," / ".join(names),15,DIM)
+	_button("left",86,592,120,"← 上一组")
+	_button("right",221,592,120,"下一组 →")
+	draw_line(Vector2(372,140),Vector2(372,650),EDGE,1)
+	text(408,155,"%s   /   %s    Lv.%d" % [hero.label,hero.role,m.level],23,PAPER)
+	text(705,154,"生命 %d    魔力 %d    技能点 %d    装配 %d / 4" % [m.hp,m.mp,m.points,m.equipped.size()],17,MINT)
+	text(408,191,"力 %d     感 %d     敏 %d     智 %d     志 %d     体 %d" % m.attrs,16,DIM)
+	text(844,191,"经验 %d    %s" % [m.experience, "已达 Demo 等级上限" if m.level==5 else "升级需 %d" % CharacterProgression.XP[m.level-1]],16,DIM)
+	for i in 5:
+		var k := id + "." + str(i+1)
+		var skill: Dictionary = Catalog.skills[k]
+		var y := 211 + i * 63
+		var n: int = m.equipped.find(k)
+		draw_rect(Rect2(405,y,789,57),INK)
+		text(420,y+24,"%d   %s" % [i+1,skill.label],17,PAPER)
+		var req := "初始" if i == 0 else "Lv.%d  前置 %d" % [skill.level,skill.requires]
+		text(420,y+46,req,13,DIM)
+		text(582,y+23,"%d AP    魔力 %d    射程 %d    %s%s" % [skill.ap,skill.mp,skill.reach,"基础 %d" % skill.base if skill.base else "辅助","   每场一次" if skill.once else ""],15,MINT)
+		text(582,y+46,Skills.TIPS[k],15,DIM)
+		var label := "卸下 · 槽 %d" % (n+1) if n>=0 else ("装配" if k in m.learned else "学习 · 1 点")
+		_button("slot_"+str(i+1),1050,y+8,132,label,n>=0)
+	_button("reset",406,542,175,"重置到一级   R")
+	_button("level",593,542,175,"升级预览   U")
+	_button("master",780,542,175,"满级试用   M")
+	_button("accept",984,594,210,"开始演练   Enter",true)
+	text(406,621,message if message else "1–5 学习或装卸技能。每回合每项技能可施放一次。",16,GOLD if message else DIM)
+	if not promotion.is_empty():
+		buttons.clear()
+		draw_rect(Rect2(0,0,1280,720),Color("08151bdd"))
+		draw_rect(Rect2(350,135,580,450),PANEL)
+		text(390,191,"%s   Lv.%d → %d     生命 %d → %d" % [hero.label,m.level,promotion.after.level,m.hp,promotion.after.hp],22,GOLD)
+		for i in 6:
+			text(395,238+i*36,"%s      成长概率 %3d%%        %2d  →  %2d" % [["力量","感知","敏捷","智力","意志","体质"][i],promotion.rates[i],m.attrs[i],promotion.after.attrs[i]],18,PAPER)
+		var available := PackedStringArray()
+		for n in range(2,6):
+			var k := id + "." + str(n)
+			var node: Dictionary = Catalog.skills[k]
+			if k not in m.learned and node.level <= promotion.after.level and id+"."+str(node.requires) in m.learned:
+				available.append(node.label)
+		text(395,462,"消耗 %d 经验，获得 1 技能点" % CharacterProgression.XP[m.level-1],16,MINT)
+		text(395,487,"可学   " + "、".join(available),15,PAPER)
+		_button("cancel",395,503,190,"取消  Esc")
+		_button("accept",679,503,190,"升级   Enter",true)
