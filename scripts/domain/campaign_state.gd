@@ -10,6 +10,7 @@ var campaign_id: String = ""
 var calendar_day: int = 1
 var gold: int = 120
 var inventory: Dictionary = {}
+var guild: Dictionary = {}
 var member_states: Dictionary = {}
 var quest_states: Dictionary = {}
 var permanent_clue_ids: PackedStringArray = PackedStringArray()
@@ -119,7 +120,7 @@ func roll_range(stream_id: String, minimum: int, maximum: int, initial_seed: int
 
 
 func to_dictionary() -> Dictionary:
-	return {
+	var result := {
 		"state_schema_version": STATE_SCHEMA_VERSION,
 		"campaign_id": campaign_id,
 		"calendar_day": calendar_day,
@@ -132,6 +133,9 @@ func to_dictionary() -> Dictionary:
 		"applied_settlement_ids": Array(applied_settlement_ids),
 		"random_streams": random_streams.duplicate(true),
 	}
+	# Preserve the digest of pre-guild campaign snapshots.
+	if not guild.is_empty(): result.guild = guild.duplicate(true)
+	return result
 
 
 static func from_dictionary(data: Dictionary) -> CampaignState:
@@ -139,6 +143,7 @@ static func from_dictionary(data: Dictionary) -> CampaignState:
 	state.campaign_id = str(data.get("campaign_id", ""))
 	state.calendar_day = int(data.get("calendar_day", 0))
 	state.gold = int(data.get("gold", -1))
+	if data.get("guild") is Dictionary: state.guild = data.guild.duplicate(true)
 	if data.get("inventory") is Dictionary: state.inventory = data.inventory.duplicate()
 	state.member_states = data.get("member_states", {}).duplicate(true)
 	state.quest_states = data.get("quest_states", {}).duplicate(true)

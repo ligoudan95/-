@@ -3,6 +3,8 @@ extends "res://scripts/domain/rescue_quest.gd"
 
 const SAVE_KEY := "snapshot.rescue_01"
 const VERSION := 1
+const Guild = preload("res://scripts/domain/guild_service.gd")
+var preparation := Guild.Departure.empty_draft()
 var saves: CampaignSaveService
 var automatic: CampaignSaveService
 
@@ -13,10 +15,19 @@ func _init(root := "user://p4") -> void:
 	automatic = CampaignSaveService.new(root + "/auto")
 
 
+func commit_guild(quote: Dictionary) -> Dictionary:
+	var result := Guild.confirm(state,quote)
+	if not result.ok: return result
+	state = result.state
+	if quote.action == "depart": preparation = Guild.Departure.empty_draft()
+	return result
+
+
 # The persisted campaign is the checkpoint. Current combat is rebuilt separately.
 func save_slot(slot: int) -> Dictionary:
 	var copy := CampaignState.from_dictionary(state.to_dictionary())
 	var record := {"version":VERSION,"phase":"map"}
+	if Guild.phase(state) == "day": record.preparation = preparation.duplicate(true)
 	if battle:
 		if battle.phase == "victory": return {"ok":false}
 		record.phase = battle.phase
@@ -33,6 +44,7 @@ func load_slot(slot: int) -> Dictionary:
 	var candidate = _restore(result.state)
 	if candidate == null: return {"ok":false}
 	state = candidate.state
+	preparation = candidate.preparation
 	battle = candidate.battle
 	return result
 
@@ -71,7 +83,12 @@ func _restore(copy: CampaignState):
 		for field in ["hp","mp","level","experience","injury","weak","fatigue","points"]:
 			if m.has(field): m[field] = int(m[field])
 		for i in m.attrs.size(): m.attrs[i] = int(m.attrs[i])
-	if record.phase == "map": return candidate
+	if record.phase == "map":
+		if not Guild.valid_state(candidate.state): return null
+		if record.has("preparation"):
+			if not Guild.Departure.valid_draft(record.preparation): return null
+			candidate.preparation = record.preparation.duplicate(true)
+		return candidate
 	if record.phase not in ["deployment","active","defeat"] or not record.get("actions") is Array: return null
 	if not candidate.deploy(data.node): return null
 	var b: Fight = candidate.battle

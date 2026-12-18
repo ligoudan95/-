@@ -6,6 +6,7 @@ func _initialize() -> void:
 	var result := runner.run_suites([preload("res://tests/test_p1_foundation.gd").new(),
 		preload("res://tests/test_p2_battle.gd").new(),
 		preload("res://tests/test_p3_combat.gd").new(),
-		preload("res://tests/test_p4_rescue.gd").new()])
+		preload("res://tests/test_p4_rescue.gd").new(),
+		preload("res://tests/test_p5_guild.gd").new()])
 	print(JSON.stringify(result))
-	quit(0 if result.failed == 0 and result.suite_count == 4 else 1)
+	quit(0 if result.failed == 0 and result.suite_count == 5 else 1)

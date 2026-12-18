@@ -168,11 +168,6 @@ func _map_action(key: String) -> void:
 			if rescue.deploy(node): _changed()
 		elif node == "reinforce":
 			if rescue.reinforce(ids[choice]): _changed()
-		elif node == "guild":
-			if rescue.join_at_guild(): _changed()
-			else:
-				rescue = null
-				_reset_cursor()
 		elif rescue.investigate(node,ids[choice],method): _changed()
 
 
@@ -253,7 +248,7 @@ func _map() -> void:
 	text(64,274,caption,27,GOLD)
 	var lines: Array = STORY.get(node,[])
 	if node == "guild":
-		lines = ["全体按伤病上限恢复。下一委托已开放。", "带回根茎 ×%d    损失根茎 ×%d" % [rescue.state.inventory.get("item.root",0),q.lost]]
+		lines = ["全体按伤病上限恢复。休息后处理必要剧情，再开放经营。", "带回根茎 ×%d    损失根茎 ×%d" % [rescue.state.inventory.get("item.root",0),q.lost]]
 		if not rescue.state.permanent_clue_ids.is_empty(): lines.append("档案已收录仪式残符，尚待核对。")
 	for i in lines.size(): text(65,318+i*31,lines[i],18,PAPER)
 	var action := "查看部署"
@@ -265,7 +260,7 @@ func _map() -> void:
 		text(65,447,"%s  1d20 %+d  /  DC %d    属性 %+d    专长 %+d    轻伤 %+d" % [plan.attribute,plan.bonus,plan.dc,plan.modifier,plan.specialty,plan.injury],16,MINT)
 		action = "确认检定"
 	elif node == "reinforce": action = "确认同行"
-	elif node == "guild": action = "接见增援" if rescue.state.member_states.size() < 5 else "回主界面"
+	elif node == "guild": action = "免费休息"
 	draw_line(Vector2(64,466),Vector2(742,466),EDGE,1)
 	for i in q.report.size(): text(65,498+i*30,q.report[i],16,MINT if i == 0 else DIM)
 	_draw_roster(node)

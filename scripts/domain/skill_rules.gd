@@ -2,7 +2,7 @@
 extends RefCounted
 
 # Skill keys also identify the source of a timed effect. Each hero is unique.
-const SHIELDS := ["char.guard.2", "char.priest.2", "char.rogue.4"]
+const SHIELDS := ["char.guard.2", "char.priest.2", "char.rogue.4", "meal.shield"]
 const MARKS := ["char.ranger.2", "char.rogue.3", "char.priest.3"]
 const CATALOG := CharacterProgression.CATALOG
 const TIPS := {

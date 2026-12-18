@@ -123,10 +123,32 @@ func _play() -> void:
 			_key(KEY_ESCAPE)
 			_key(KEY_ENTER)
 			await _frame("guild")
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	_key(KEY_O)
 	var ok: bool = screen.rescue.q.node == "guild" and screen.rescue.state.gold == 155
 	print("UI reload ",ok)
+	if ok:
+		_key(KEY_ENTER)
+		_key(KEY_ENTER)
+		ok = screen.stage=="witch"
+		_key(KEY_ENTER)
+		await _frame("success_day")
+		_key(KEY_TAB)
+		await _frame("day_review")
+		_key(KEY_ESCAPE)
+		_key(KEY_RIGHT)
+		_key(KEY_DOWN)
+		_key(KEY_ENTER)
+		await _frame("treatment")
+		_key(KEY_ENTER)
+		ok = ok and screen.state.gold == 135 and screen.state.member_states["char.mage"].injury == 0
+		_key(KEY_RIGHT)
+		_key(KEY_ENTER)
+		await _frame("promotion")
+		_key(KEY_ENTER)
+		ok = ok and screen.state.member_states["char.guard"].level == 2
+		_key(KEY_ESCAPE)
+		print("UI successful return, treatment and growth ",ok)
 	if ok:
 		_key(KEY_ESCAPE)
 		_key(KEY_N)
@@ -135,6 +157,75 @@ func _play() -> void:
 		_key(KEY_ENTER)
 		ok = screen.rescue.q.status == "withdrawn" and screen.rescue.state.member_states.size() == 3
 		_key(KEY_ENTER)
-		ok = ok and screen.rescue.state.member_states.size() == 5 and screen.rescue.state.gold == 120
+		await _frame("rest")
+		_key(KEY_ESCAPE)
+		ok = ok and screen.state.calendar_day == 1
+		_key(KEY_ENTER)
+		_key(KEY_ENTER)
+		await _frame("recruit")
+		ok = ok and screen.stage == "recruit" and screen.state.calendar_day==2
+		_key(KEY_ENTER)
+		await _frame("witch")
+		ok = ok and screen.state.member_states.size() == 5 and screen.state.gold == 120
 		print("UI withdraw and recruit ",ok)
+		_key(KEY_ENTER)
+		await _frame("hall")
+		ok = ok and await _guild()
+	print("UI guild ",ok)
 	quit(0 if ok else 1)
+
+
+func _guild() -> bool:
+	if screen.stage != "day": return false
+	for i in range(1,9):
+		_click(screen.buttons["tab_"+str(i)].get_center())
+		await _frame("tab_"+str(i))
+		if screen.tab != i: return false
+		match i:
+			3:
+				_key(KEY_DOWN)
+				_key(KEY_DOWN)
+				_key(KEY_DOWN)
+				_key(KEY_ENTER)
+				await _frame("buy")
+				_key(KEY_ENTER)
+				if screen.state.gold != 116: return false
+			5:
+				_key(KEY_DOWN)
+				_key(KEY_ENTER)
+				_key(KEY_ENTER)
+				if screen.state.inventory.get("meal.cake") != 1: return false
+			6,7:
+				_key(KEY_ENTER)
+				_key(KEY_ENTER)
+			8:
+				_key(KEY_Q)
+				if screen.draft_party.team.size(): return false
+				_key(KEY_R)
+				await _frame("night")
+				_key(KEY_ENTER)
+				if screen.state.gold != 76 or screen.state.guild.survey != "complete": return false
+				_key(KEY_Q)
+				_key(KEY_M)
+				_key(KEY_M)
+				_key(KEY_S,true)
+				if screen.prompt: _key(KEY_ENTER)
+				_key(KEY_L,true)
+				_key(KEY_ENTER)
+				_key(KEY_ENTER)
+				await _frame("ready")
+				if screen.draft_party.team.size()!=1: return false
+				_key(KEY_ENTER)
+				_key(KEY_ENTER)
+				await _frame("border")
+				if screen.stage != "away": return false
+				_key(KEY_ENTER)
+				_key(KEY_ENTER)
+				await _frame("post")
+				if screen.state.quest_states["quest.relic_02"].observation.food != 2: return false
+				_key(KEY_A)
+				_key(KEY_ENTER)
+				await _frame("second_return")
+				if screen.stage != "night": return false
+		await process_frame
+	return true

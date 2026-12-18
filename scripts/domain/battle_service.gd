@@ -2,6 +2,7 @@
 extends RefCounted
 class_name BattleService
 
+const Supplies = preload("res://scripts/domain/guild_economy.gd")
 const Enemies = preload("res://scripts/domain/enemy_rules.gd")
 const Skills = preload("res://scripts/domain/skill_rules.gd")
 const OPENING := preload("res://data/encounters/forest_opening.tres")
@@ -20,6 +21,7 @@ var revision := 0
 var history: Array = []
 var training := false
 var expedition := false
+var trip: Dictionary = {}
 var journal := []
 var mud := {}
 var warning := Vector2i(-1,-1)
@@ -84,6 +86,13 @@ func living(enemy: bool) -> Array:
 func start() -> bool:
 	if phase != "deployment":
 		return false
+	if not training and campaign.guild.get("phase") == "away":
+		trip = campaign.quest_states[campaign.guild.next]
+		if trip.effect.get("battles",0) > 0:
+			trip.effect.battles -= 1
+			for u in living(false):
+				if u.id in trip.team and not u.retired:
+					u.effects["meal.shield"] = {"value":trip.effect.shield,"source":"meal","until":2147483647,"stamp":0}
 	phase = "active"
 	revision += 1
 	_next_round()
@@ -278,6 +287,18 @@ func preview(action: String, cell: Vector2i = Vector2i.ZERO, via: Array = [], sk
 			if route.is_empty():
 				return _reject("无法到达，请选择高亮空格")
 			plan.route = route
+		"potion":
+			var target: String = occupied().get(cell,"")
+			if u.enemy or skill_key not in Supplies.POTIONS or trip.get("supplies",{}).get(skill_key,0) < 1:
+				return _reject("没有可用药剂")
+			if target not in trip.team or units[target].hp <= 0 or units[target].retired:
+				return _reject("请选择可行动的队员")
+			if BattleGrid.distance(u.pos,cell)>1 or not grid.visible(u.pos,cell): return _reject("只能对自己或相邻队员使用")
+			var item: Dictionary = Supplies.DATA.products[skill_key]
+			var t: Dictionary = units[target]
+			var gain := mini(item.amount,t["max_"+item.field]-t[item.field])
+			if gain<=0: return _reject("目标资源已满")
+			plan.merge({"target":target,"skill":skill_key,"gain":gain,"remaining":trip.supplies[skill_key]-1})
 		"aid":
 			var id: String = occupied().get(cell, "")
 			if u.enemy or ap < 2 or id.is_empty() or units[id].dying <= 0:
@@ -326,6 +347,11 @@ func execute(plan: Dictionary, enemy_turn: bool = false) -> Dictionary:
 	if plan.action == "move":
 		walk(u,plan.route)
 		text = "%s  移至 (%d, %d)" % [u.label, plan.cell.x, plan.cell.y]
+	elif plan.action == "potion":
+		var item: Dictionary = Supplies.DATA.products[checked.skill]
+		units[checked.target][item.field] += checked.gain
+		trip.supplies[checked.skill] -= 1
+		text = "%s 使用%s，%s +%d" % [u.label,item.label,units[checked.target].label,checked.gain]
 	elif plan.action in ["cage", "lesson"]:
 		text = _interact(checked)
 		if text.is_empty(): return _reject("互动已失效")
@@ -359,7 +385,7 @@ func execute(plan: Dictionary, enemy_turn: bool = false) -> Dictionary:
 		mud.clear()
 		warning = Enemies.NONE
 		queued_bats.clear()
-		if not training and not expedition: _award()
+		if not training and not expedition and trip.is_empty(): _award()
 	elif living(false).is_empty():
 		phase = "defeat"
 	if phase != "active":

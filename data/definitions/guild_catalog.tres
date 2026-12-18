@@ -1,0 +1,22 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/definitions/guild_catalog.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+products = {
+"item.root":{"label":"根茎","price":4,"stock":10},
+"item.grain":{"label":"谷物","price":4,"stock":10},
+"item.herb":{"label":"香草","price":4,"stock":10},
+"item.health":{"label":"生命药剂","price":24,"limit":3,"field":"hp","amount":12},
+"item.mana":{"label":"魔力药剂","price":20,"limit":3,"field":"mp","amount":8}
+}
+meals = {
+"meal.stew":{"label":"旅途炖菜","shield":2,"battles":3},
+"meal.cake":{"label":"草药饼","bonus":2},
+"meal.hash":{"label":"林地杂烩","shield":1,"battles":3}
+}
+recipes = {"item.grain+item.root":"meal.stew", "item.grain+item.herb":"meal.cake"}
+workshop = {"id":"craft.health","inputs":["item.root","item.herb"],"product":"item.health","level":1}
+survey = {"id":"facility.survey","label":"遗迹测绘台","price":60,"nights":1}
+courier = {"id":"dispatch.courier","label":"城镇文书递送","gold":20}
