@@ -4,6 +4,7 @@ extends "res://scripts/domain/rescue_quest.gd"
 const SAVE_KEY := "snapshot.rescue_01"
 const VERSION := 1
 const Guild = preload("res://scripts/domain/guild_service.gd")
+const Trip = Guild.Departure
 var preparation := Guild.Departure.empty_draft()
 var saves: CampaignSaveService
 var automatic: CampaignSaveService
@@ -16,6 +17,7 @@ func _init(root := "user://p4") -> void:
 
 
 func commit_guild(quote: Dictionary) -> Dictionary:
+	if battle: return {"ok":false,"message":"请先退出战斗"}
 	var result := Guild.confirm(state,quote)
 	if not result.ok: return result
 	state = result.state
@@ -61,8 +63,12 @@ static func _digest(copy: CampaignState) -> String:
 
 
 static func _combat_hash(b: Fight) -> String:
-	return JSON.stringify([BattleSession._exercise_digest(b),b.freed,b.attempted,b.delayed,
-		b.checks,b.campaign.completed_tutorial_ids]).sha256_text()
+	var snapshot := [BattleSession._exercise_digest(b),b.freed,b.attempted,b.delayed,
+		b.checks,b.campaign.completed_tutorial_ids]
+	if not b.encounter.starts.is_empty():
+		snapshot.append([b.wave,b.bound_until,b.escaped,b.trip])
+		return JSON.stringify(JSON.parse_string(JSON.stringify(snapshot))).sha256_text()
+	return JSON.stringify(snapshot).sha256_text()
 
 
 func _valid(copy: CampaignState) -> bool:
@@ -90,9 +96,88 @@ func _restore(copy: CampaignState):
 			candidate.preparation = record.preparation.duplicate(true)
 		return candidate
 	if record.phase not in ["deployment","active","defeat"] or not record.get("actions") is Array: return null
-	if not candidate.deploy(data.node): return null
+	if not Guild.valid_state(candidate.state) or not candidate.deploy(candidate.current_node()): return null
 	var b: Fight = candidate.battle
 	if record.phase != "deployment": b.start()
 	if not BattleSession.replay_actions(b,record.actions): return null
 	if b.phase != record.phase or _combat_hash(b) != record.combat: return null
 	return candidate
+
+
+func current_node() -> String:
+	if Guild.phase(state) == "away": return state.quest_states[state.guild.next].node
+	return q.node
+
+
+func deploy(node: String) -> bool:
+	if Guild.phase(state) != "away": return super(node)
+	if battle or node != current_node() or node not in Trip.MAPS: return false
+	var t: Dictionary = state.quest_states[state.guild.next]
+	var party: Array = t.team.filter(func(id): return Guild.Members.unavailable(state,id) == "")
+	if party.is_empty() or t.status != "active": return false
+	battle = Fight.new(CampaignState.from_dictionary(state.to_dictionary()),Trip.MAPS[node],party)
+	return true
+
+
+func retry() -> bool:
+	if Guild.phase(state) != "away": return super()
+	if not battle or battle.phase != "defeat": return false
+	battle = null
+	return deploy(current_node())
+
+
+func abandon() -> bool:
+	if Guild.phase(state) != "away": return super()
+	if not battle: return Trip.settle(state,"withdrawn") == ""
+	if battle.phase != "defeat": return false
+	_record_trip()
+	return Trip.settle(state,"failure") == ""
+
+
+func _record_trip() -> void:
+	state = battle.campaign
+	var t := battle.trip
+	# 兼容 P5 已出发的档案。
+	t.merge({"downed":[],"rewards":{}})
+	var deployed := []
+	for u in battle.units.values():
+		if u.enemy: continue
+		deployed.append(u.id)
+		var m: Dictionary = state.member_states[u.id]
+		if u.downs and u.id not in t.downed: t.downed.append(u.id)
+		m.mp = u.mp
+		m.hp = battle.escaped.get(u.id,u.hp)
+		m.weak = u.weak
+		m.fatigue = mini(1,u.fatigue)
+		if u.retired: m.injury = 2
+		elif m.hp <= 0 and battle.phase == "victory":
+			m.hp = 1
+			m.weak = 2
+	if battle.phase == "victory":
+		var key := battle.encounter.encounter_id + ".victory"
+		var xp := battle.encounter.experience
+		if key not in state.applied_settlement_ids:
+			for id in deployed: state.member_states[id].experience += xp
+			t.rewards[key] = {"actors":deployed,"xp":xp}
+			state.applied_settlement_ids.append(key)
+		state.guild.detail = "%s胜利 · 参战成员经验 +%d" % [battle.encounter.title,xp]
+		state.guild.extra = ""
+	if t.node == "breakout": t.escaped = battle.escaped.keys()
+	if t.node == "final": t.device_used = battle.bound_until > 0
+	battle = null
+
+
+func finish_victory() -> bool:
+	if Guild.phase(state) != "away": return super()
+	if not battle or battle.phase != "victory": return false
+	_record_trip()
+	var t: Dictionary = state.quest_states[state.guild.next]
+	match t.node:
+		"outpost":
+			t.box = true
+			t.node = "route"
+			state.guild.extra = "取得密封匣 · 退路已被封锁。"
+		"ruins": t.node = "elite"
+		"elite": t.node = "final"
+		_: return Trip.settle(state,"success",state.guild.detail) == ""
+	return true

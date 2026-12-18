@@ -12,6 +12,7 @@ var tab := 0
 var row := 0
 var quantity := 1
 var quote := {}
+var show_records := false
 var state: CampaignState:
 	get: return rescue.state
 var g: Dictionary:
@@ -32,6 +33,7 @@ func _reset_guild() -> void:
 	tab = 0
 	row = 0
 	quantity = 1
+	show_records = false
 	quote = {}
 
 
@@ -56,11 +58,17 @@ func _submit() -> void:
 
 
 func _action(key: String) -> void:
-	if not rescue or stage == "rescue" or prompt != "" or review >= 0:
+	if not rescue or rescue.battle or stage == "rescue" or prompt != "" or review >= 0:
 		super(key)
 		return
 	queue_redraw()
 	message = ""
+	if show_records:
+		if key in ["cancel","accept","log"]: show_records = false
+		return
+	if key == "log" and stage in ["away","ending"] and quote.is_empty():
+		show_records = true
+		return
 	if not quote.is_empty():
 		if key == "cancel": quote = {}
 		elif key == "accept": _submit()
@@ -87,6 +95,8 @@ func _action(key: String) -> void:
 				if not quote.is_empty(): _submit()
 		"day": _day_action(key)
 		"away": _away_action(key)
+		"ending":
+			if key == "accept": super("cancel")
 
 
 func _roster() -> Array:
@@ -103,6 +113,10 @@ func _select(key: String, count: int) -> bool:
 
 
 func _day_action(key: String) -> void:
+	if tab == 0 and key in ["slot_1","slot_2","slot_3"]:
+		var story := "story.sealed_archive" if key == "slot_3" else "story.rescue_archive"
+		if _can_review(story): _show_quote("archive",{"item":story,"id":"char.rogue" if key == "slot_2" else "char.mage"})
+		return
 	if key == "path":
 		_show_quote("rest")
 		return
@@ -167,8 +181,15 @@ func _prepare(key: String, id: String) -> void:
 func _away_action(key: String) -> void:
 	var team := _roster()
 	if _select(key,team.size()): return
-	if key == "accept" and g.next == Trip.RELIC: _show_quote("observe",{"id":team[row]})
-	elif key == "abandon" and g.next == Trip.RELIC: _show_quote("withdraw")
+	var node := rescue.current_node()
+	if key == "accept":
+		if node == "border": _show_quote("observe",{"id":team[row]})
+		elif node == "route": _show_quote("breakout")
+		elif rescue.deploy(node): _changed()
+	elif key in ["slot_3","slot_4"] and node in Trip.CHECKS:
+		_show_quote("explore",{"id":team[row],"node":int(key.right(1))-3})
+	elif key == "level": _show_quote("upgrade",{"id":team[row]})
+	elif key == "abandon": _show_quote("withdraw")
 	elif key in ["slot_1","slot_2"]: _show_quote("drink",{"id":team[row],"item":Market.POTIONS[int(key.right(1))-1]})
 
 
@@ -178,6 +199,7 @@ func _map() -> void:
 	else:
 		_hall()
 	if not quote.is_empty(): _confirmation()
+	if show_records: _records()
 
 
 func _confirmation() -> void:
@@ -186,6 +208,7 @@ func _confirmation() -> void:
 	draw_rect(Rect2(286,218,708,284),PANEL)
 	draw_rect(Rect2(286,218,708,284),GOLD,false,1)
 	var caption: String = {"rest":"确认免费休息？","depart":"确认出发？","withdraw":"确认撤离并关闭委托？"}.get(quote.action,"确认操作？")
+	if quote.action == "withdraw" and g.next == Trip.RUINS: caption = "确认撤离？将进入坏结局并结束 Demo"
 	text(322,268,caption,24,GOLD)
 	text(322,312,quote.detail,18,PAPER)
 	text(322,346,quote.extra,16,DIM)
@@ -197,7 +220,7 @@ func _confirmation() -> void:
 func _hall() -> void:
 	buttons.clear()
 	draw_rect(Rect2(-2000,-2000,5200,4800),Color("101f26"))
-	var title: String = {"night":"返会夜晚","witch":"绛叶的小店","recruit":"来访者","day":"冒险者公会","away":"边境小队"}[stage]
+	var title: String = {"night":"返会夜晚","witch":"绛叶的小店","recruit":"来访者","day":"冒险者公会","away":"远行小队","ending":"战役终章"}[stage]
 	diamond(Vector2(46,40),GOLD,0.55,2)
 	text(84,49,title,26,PAPER)
 	text(293,47,"第 %d 日   /   %d 金币" % [state.calendar_day,state.gold],19,GOLD)
@@ -218,10 +241,12 @@ func _hall() -> void:
 		_button("path",32,646,188,"免费休息   R")
 		command = _day_panel()
 	elif stage == "away": command = _border()
+	elif stage == "ending": command = _ending()
 	else: command = _story()
 	if command != "": _button("accept",1003,646,245,command + "   Enter",true)
 	text(36,619,message if message else g.detail,17,RED if message else MINT)
 	if not message and g.extra: text(702,619,g.extra,15,DIM)
+	if stage in ["away","ending"]: _button("log",774,646,207,"战役记录   Tab")
 	if stage == "day": text(249,673,"← → 切换面板    ·    ↑ ↓ 选择    ·    Esc 返回    ·    提交后自动保存",16,DIM)
 
 
@@ -292,6 +317,7 @@ func _story() -> String:
 		_:
 			text(62,385,"队伍已经返会",24,GOLD)
 			text(62,442,"确认休息后结算当夜派遣、工程与重伤恢复，次日开放经营。",18,PAPER)
+			if g.next == Trip.RUINS: text(62,500,_briefing(),16,MINT)
 			return "免费休息"
 
 
@@ -308,7 +334,11 @@ func _day_panel() -> String:
 			var ready := _roster().any(func(member): return Guild.Members.unavailable(state,member)=="")
 			text(58,411,"今天即可出发。至少 1 人，最多 4 人，料理和药剂可选。" if ready else "暂无可出勤成员，请先休息或治疗。",17,PAPER)
 			text(58,453,"测绘台    " + project + "        文书派遣    " + task,16,DIM)
-			text(58,494,"重伤需休养三夜。无合格队员时仍可免费休息。",17,MINT)
+			if _can_review("story.rescue_archive"):
+				_button("slot_1",58,473,215,"1  闻星 · 核对残符")
+				_button("slot_2",281,473,215,"2  乔芽 · 核对残符")
+			if _can_review("story.sealed_archive"): _button("slot_3",504,473,235,"3  拓印比对遗迹文书")
+			if not Trip.ARCHIVES.keys().any(_can_review): text(58,494,_briefing(),16,MINT)
 			_stock()
 			if not rescue.q.reports.is_empty(): _button("log",565,337,183,"搜救记录   Tab")
 			return "整备队伍"
@@ -390,7 +420,7 @@ func _meal_tip(meal: String) -> String:
 
 func _equipment() -> String:
 	var d := draft_party
-	text(239,189,"出战 %d / 4    ·    物资 %d / 8 类" % [d.team.size(),d.supplies.size()],17,DIM)
+	text(239,189,"出战 %d / 4    ·    物资 %d / 8 类" % [d.team.size(),d.supplies.size()+Trip.box_count(state)],17,DIM)
 	_button("party",59,221,238,"加入或移除   Q")
 	_button("end",314,221,231,"设为队长   Space")
 	_button("master",59,289,238,"料理   M    " + (DATA.meals[d.meal].label if d.meal else "无"))
@@ -399,29 +429,110 @@ func _equipment() -> String:
 		var item: String = Market.POTIONS[i]
 		_button("slot_"+str(i+1),59,350+i*54,238,"%d   %s   ×%d" % [i+1,DATA.products[item].label,d.supplies.get(item,0)])
 		text(315,377+i*54,"公会持有 %d    ·    再按递增，最多 3 瓶后清空" % state.inventory.get(item,0),16,DIM)
+	if Trip.box_count(state): text(60,467,"密封匣 ×1    ·    强制携带，占用 1 栏，队伍共享",16,MINT)
 	var reason := Trip.validate(state,d)
 	if not reason: reason = "未满编，战斗风险较高" if d.team.size()<4 else "队伍已满编，可以出发"
-	text(60,499,reason,18,GOLD)
-	text(60,550,"确认出发才消耗料理并装入药剂，单人队伍自动指定队长。",16,DIM)
+	text(60,509,reason,18,GOLD)
+	text(60,550,_briefing(),16,DIM)
 	return "出发预览"
+
+
+func _can_review(story: String) -> bool:
+	return Trip.ARCHIVES[story] in state.permanent_clue_ids and story not in state.applied_settlement_ids
+
+
+func _briefing() -> String:
+	if g.next != Trip.RUINS: return "确认出发才消耗料理并装入药剂，单人队伍自动指定队长。"
+	if not state.inventory.get(Trip.BOX,0): return "白芷 · 没带回启动物，按没有装置支援的方案准备。"
+	if Trip.understood(state): return "密封匣自动随队 · 装置束缚首领两轮，伤害、防御、命中和闪避减半。"
+	return "陆砚 · 匣上的刻痕与遗迹插槽相合。出发时自动装入共享物资。"
 
 
 func _border() -> String:
 	var t: Dictionary = state.quest_states[g.next]
-	var border: bool = t.node == "border"
-	text(60,195,{"border":"边境入口   /   旧路观察","outpost":"守卫据点外","ruins":"遗迹前厅"}[t.node],23,GOLD)
-	if border:
-		var p := Trip.road_preview(state,t.team[row])
-		text(60,254,"在路边寻找守卫留下的足迹，确认前往据点的路径。",18,PAPER)
-		text(60,307,"感知 %+d    专长 %+d    队长 %+d    料理 %+d    轻伤 %+d" % [p.modifier,p.specialty,p.leader,p.food,p.injury],17,MINT)
-	else:
-		text(60,258,"已到达本阶段终点。后续关卡将在 P6 接入。",18,PAPER)
-		if t.node == "ruins" and g.survey == "complete":
-			text(60,309,"测绘台情报 · 首领登场第 3 轮末首次召唤。",17,MINT)
-			text(60,351,"此后生命至少一半时每 3 轮召唤 2 名，低于一半时每 2 轮召唤 3 名。",17,DIM)
-	text(60,407,"已食用  ·  " + t.effect.get("label","无"),17,DIM)
+	var node: String = t.node
+	var heading: String = {"border":"边境入口   /   旧路观察","route":"带回密封匣   /   选择返程"}.get(node,"")
+	if node in Trip.MAPS: heading = Trip.MAPS[node].title
+	var command := "查看部署"
+	var lines := []
+	match node:
+		"border":
+			command = "观察预览"
+			var p := Trip.road_preview(state,t.team[row])
+			lines = ["在路边寻找守卫留下的足迹，确认前往据点的路径。",
+				"感知 %+d    专长 %+d    队长 %+d    料理 %+d    轻伤 %+d" % [p.modifier,p.specialty,p.leader,p.food,p.injury]]
+		"outpost":
+			lines = ["击败据点全部守卫，取回密封匣。", "一旁的断墙下有处废营地。开战后将无法调查。" if not t.has("camp") else "断墙营地已调查。"]
+		"route":
+			command = "正面突围"
+			lines = ["乔芽 · 匣子外壳的刻痕记下来。里面是什么先别猜，送回去再对照。","正面有六敌分批追击。绕行成功直接返会，失败只打一场。"]
+		"breakout": lines = ["沿山道向左突围，到金色撤离格按 F 逐人离场。", "倒地队员须先急救，重伤者转移至安全区。不必清场。"]
+		"detour_normal","detour_critical": lines = ["小路被堵住了。清除伏兵，携匣直接返会。"]
+		"ruins": lines = ["封印破裂，碎石从拱顶落下。清除前厅的四名短刃和萨满。"]
+		"elite": lines = ["弩箭封锁了内门。击败弩猎精英即可通过，随从无需清除。"]
+		"final":
+			lines = ["击败遗迹吞噬者。清场可提前转段，最迟第 3、6 轮加入新敌。"]
+			if t.get("box",false) and Trip.understood(state): lines.append("首领登场后，任一队员在装置四邻按 F 消耗密封匣和 1 AP。")
+	if node in ["ruins","final"] and g.survey == "complete":
+		lines.append("测绘 · 首领第 3 轮末首次召唤。半血以下每 2 轮 3 名，否则每 3 轮 2 名。")
+	text(60,195,heading,23,GOLD)
+	for i in lines.size(): text(60,246+i*39,lines[i],17,PAPER)
+	if node == "route" or (node == "outpost" and not t.has("camp")):
+		for i in 2:
+			var option: Array = Trip.CHECKS[node][i]
+			var prefix := "绕行" if node == "route" else "调查"
+			_button("slot_"+str(i+3),60+i*343,322,327,"%d  %s · %s  %s DC%d" % [i+3,prefix,option[0],Trip.Check.ATTRIBUTES[option[1]],15 if node=="route" else 12])
+	text(60,412,"料理 · %s     共享物资 · %s" % [t.effect.get("label","无"),"密封匣" if t.get("box",false) else "无任务物品"],17,DIM)
 	for i in 2:
 		var item: String = Market.POTIONS[i]
-		_button("slot_"+str(i+1),60+i*254,457,238,"%d   %s   ×%d" % [i+1,DATA.products[item].label,t.supplies.get(item,0)])
-	if g.next == Trip.RELIC: _button("abandon",32,646,185,"撤离   A")
-	return "观察预览" if border else ""
+		_button("slot_"+str(i+1),60+i*222,449,209,"%d   %s   ×%d" % [i+1,DATA.products[item].label,t.supplies.get(item,0)])
+	_button("level",504,449,206,"升级预览   U")
+	text(60,543,"↑ ↓ 选择队员    ·    检定、用药和升级均由所选成员执行",16,DIM)
+	_button("abandon",32,646,185,"撤离   A")
+	return command
+
+
+func _ending() -> String:
+	_illustration()
+	var won: bool = state.quest_states[Trip.RUINS].status == "success"
+	text(60,370,"普通结尾   /   未署名的委托" if won else "坏结局   /   越过山口的震动",24,GOLD)
+	var lines := []
+	if won:
+		lines.append("吞噬者倒下，遗迹的震动暂时停止。")
+		if rescue.q.flags.get("rescued",false): lines.append("获救的失踪者在公会登记了最后一份证词。")
+		if Trip.understood(state): lines.append("残符和支架拓印指向同一座古代设施。")
+		lines.append("假委托从何而来，档案仍留着空白。" if rescue.q.flags.get("trap",false) else "公会封存了这次行动的记录。")
+	else:
+		lines = ["队伍停止了这次行动。遗迹的震动越过山口，", "公会记录下撤退的时刻。调查在危机扩散前没能完成。"]
+	for i in lines.size(): text(60,414+i*34,lines[i],18,PAPER)
+	text(60,561,"Demo 结束    ·    第 %d 日" % state.calendar_day,16,MINT)
+	return "返回主界面"
+
+
+func _records() -> void:
+	buttons.clear()
+	draw_rect(Rect2(0,0,1280,720),Color("071520dc"))
+	draw_rect(Rect2(257,94,766,532),PANEL)
+	draw_rect(Rect2(257,94,766,532),GOLD,false,1)
+	text(301,150,"战役记录   /   第 %d 日" % state.calendar_day,24,GOLD)
+	var lines := []
+	if rescue.q.flags.get("trap",false): lines.append("两组证词相互印证，低级讨伐委托是陷阱。")
+	if rescue.q.flags.get("rescued",false): lines.append("仪式遗址的失踪者已经获救。")
+	lines.append("绛叶指出，旧图上的河道被人故意画反。")
+	for story in Trip.ARCHIVES:
+		if Trip.ARCHIVES[story] not in state.permanent_clue_ids: continue
+		var first: bool = story == "story.rescue_archive"
+		var result := "仪式残符" if first else "空支架拓印"
+		if story in state.applied_settlement_ids:
+			result += " · 反向刻痕指向古代设施。" if first else " · 密封匣可启动遗迹装置。"
+		else: result += " · 已收录，尚未核对。"
+		lines.append(result)
+	var relic: Dictionary = state.quest_states[Trip.RELIC]
+	if relic.status == "success": lines.append("委托二完成，密封匣已登记交接。")
+	elif relic.status != "active": lines.append("委托二结束，未带回密封匣。")
+	for node in Trip.MAPS:
+		var map: EncounterDefinition = Trip.MAPS[node]
+		if map.encounter_id + ".victory" in state.applied_settlement_ids:
+			lines.append("%s · 参战成员各获 %d 经验" % [map.title,map.experience])
+	for i in lines.size(): text(302,189+i*31,lines[i],17,PAPER)
+	_button("cancel",780,560,202,"关闭   Esc",true)

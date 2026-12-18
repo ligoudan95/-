@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="EncounterDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/definitions/encounter_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+encounter_id = "encounter.ruin_03.final"
+title = "封印深处"
+board_size = Vector2i(12, 10)
+experience = 100
+walls = Array[Vector2i]([Vector2i(5, 1), Vector2i(5, 8), Vector2i(8, 2), Vector2i(8, 7), Vector2i(5, 4)])
+starts = Array[Vector2i]([Vector2i(1, 2), Vector2i(1, 4), Vector2i(2, 6), Vector2i(3, 4)])
+deployment = Array[Dictionary]([
+{"id":"enemy.short_blade.1", "template":"enemy.short_blade", "label":"短刃1", "pos":Vector2i(8,1)},
+{"id":"enemy.slinger.2", "template":"enemy.slinger", "label":"投石2", "pos":Vector2i(9,3)},
+{"id":"enemy.short_blade.3", "template":"enemy.short_blade", "label":"短刃3", "pos":Vector2i(10,5)},
+{"id":"enemy.screech_bat.4", "template":"enemy.screech_bat", "label":"尖啸蝠4", "pos":Vector2i(8,8)},
+{"id":"enemy.short_blade.5", "template":"enemy.short_blade", "label":"短刃5", "pos":Vector2i(6,7)},
+{"id":"enemy.slinger.6", "template":"enemy.slinger", "label":"投石6", "pos":Vector2i(6,2)}
+])
+waves = Array[Array]([[
+{"id":"enemy.thornback", "template":"enemy.thornback", "label":"棘背兽", "pos":Vector2i(10,1)},
+{"id":"enemy.slinger.8", "template":"enemy.slinger", "label":"投石8", "pos":Vector2i(10,8)},
+{"id":"enemy.slinger.9", "template":"enemy.slinger", "label":"投石9", "pos":Vector2i(9,8)}
+], [
+{"id":"enemy.ruin_devourer", "template":"enemy.ruin_devourer", "label":"遗迹吞噬者", "pos":Vector2i(9,4)}
+]])
+device = Vector2i(5,4)
+target_id = "enemy.ruin_devourer"

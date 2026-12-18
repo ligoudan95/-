@@ -11,7 +11,7 @@ func _initialize() -> void:
 
 func _process(_delta: float) -> bool:
 	elapsed += 1
-	if elapsed > 700: quit(1)
+	if elapsed > 1500: quit(1)
 	return false
 
 
@@ -45,7 +45,7 @@ func _frame(label: String) -> void:
 func _combat() -> bool:
 	_key(KEY_ENTER)
 	_key(KEY_ENTER)
-	var node: String = screen.rescue.q.node
+	var node: String = screen.rescue.current_node()
 	await _frame(node + "_battle")
 	if node == "opening":
 		_key(KEY_L,true)
@@ -150,6 +150,9 @@ func _play() -> void:
 		_key(KEY_ESCAPE)
 		print("UI successful return, treatment and growth ",ok)
 	if ok:
+		ok = await _campaign()
+		print("UI campaign endings ",ok)
+	if ok:
 		_key(KEY_ESCAPE)
 		_key(KEY_N)
 		_key(KEY_ENTER)
@@ -229,3 +232,79 @@ func _guild() -> bool:
 				if screen.stage != "night": return false
 		await process_frame
 	return true
+
+
+func _prepare_trip() -> void:
+	_key(KEY_RIGHT)
+	for i in 5:
+		if i != 2 and screen.state.member_states[screen.HEROES[i]].injury:
+			_key(KEY_ENTER)
+			_key(KEY_ENTER)
+		_key(KEY_DOWN)
+	_key(KEY_RIGHT)
+	for i in 5:
+		if i != 2:
+			_key(KEY_ENTER)
+			if screen.quote: _key(KEY_ENTER)
+		_key(KEY_DOWN)
+	_key(KEY_ESCAPE)
+	_key(KEY_ENTER)
+	for i in 5:
+		if i != 2: _key(KEY_Q)
+		if i == 3: _key(KEY_SPACE)
+		_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+
+
+func _campaign() -> bool:
+	_prepare_trip()
+	if screen.stage != "away": return false
+	_key(KEY_DOWN)
+	_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	_key(KEY_UP)
+	_key(KEY_3)
+	await _frame("wall_check")
+	_key(KEY_ENTER)
+	await _frame("wall")
+	if not await _combat(): return false
+	await _frame("route")
+	_key(KEY_DOWN)
+	_key(KEY_4)
+	_key(KEY_ENTER)
+	if screen.stage == "away" and not await _combat(): return false
+	if screen.stage != "night": return false
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	await _frame("archive")
+	_key(KEY_3)
+	if screen.quote: _key(KEY_ENTER)
+	_prepare_trip()
+	if screen.rescue.current_node() != "ruins": return false
+	_key(KEY_C)
+	_key(KEY_S,true)
+	if screen.prompt: _key(KEY_ENTER)
+	_key(KEY_A)
+	_key(KEY_ESCAPE)
+	if screen.stage != "away": return false
+	_key(KEY_A)
+	_key(KEY_ENTER)
+	await _frame("bad_end")
+	if screen.stage != "ending" or screen.state.quest_states[screen.Trip.RUINS].status != "withdrawn": return false
+	_key(KEY_L,true)
+	_key(KEY_ENTER)
+	for node in ["ruins","elite","final"]:
+		if screen.rescue.current_node() != node: return false
+		await _frame(node)
+		if node == "final":
+			_key(KEY_TAB)
+			await _frame("campaign_records")
+			if not screen.show_records: return false
+			_key(KEY_ESCAPE)
+		if not await _combat():
+			print("UI failed at ",node)
+			return false
+	await _frame("ending")
+	return screen.stage == "ending" and screen.state.quest_states[screen.Trip.RUINS].status == "success"

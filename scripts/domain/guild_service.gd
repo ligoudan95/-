@@ -77,14 +77,27 @@ static func _apply(s: CampaignState, action: String, args: Dictionary, preview: 
 	var id: String = args.get("id","")
 	if not args.get("node",0) is int or not args.get("item","") is String: return "操作参数无效"
 	if stage == "away":
+		var t: Dictionary = s.quest_states[g.next]
+		if t.status != "active": return "委托已关闭"
 		match action:
+			"explore": return Departure.explore(s,id,args.get("node",0),preview)
+			"breakout":
+				if t.node != "route" or not t.get("box",false): return "无法突围"
+				t.node = "breakout"
+				g.detail = "正面突围 · 携匣逐人撤离，不必清场。"
+				g.extra = "六敌分批赶来，倒地者须先急救。确认后无法改道。"
+				return ""
+			"upgrade":
+				if id not in t.team or Members.unavailable(s,id) != "": return "请选择可行动的队员"
+				return Members.service(s,action,id,0)
 			"observe":
 				if g.next != Departure.RELIC: return "当前位置没有旧路"
 				return Departure.observe(s,id,preview)
 			"drink": return Departure.drink(s,id,args.get("item",""))
-			"withdraw": return Departure.withdraw(s)
+			"withdraw": return Departure.settle(s,"withdrawn")
 	if stage != "day": return "请先休息并完成次日必要剧情"
 	match action:
+		"archive": return Departure.archive(s,args.get("item",""),id)
 		"treat","reset","upgrade","skill": return Members.service(s,action,id,args.get("node",0))
 		"buy":
 			if not args.get("count") is int: return "数量须为正整数"
@@ -146,11 +159,11 @@ static func _rest(s: CampaignState) -> String:
 static func valid_state(s: CampaignState) -> bool:
 	var g := s.guild
 	if g.is_empty(): return true
-	if phase(s) not in ["night","recruit","witch","day","away"]: return false
+	if phase(s) not in ["night","recruit","witch","day","away","ending"]: return false
 	if not g.get("witch") is bool or not g.get("recipes") is Dictionary or not g.get("prices") is Dictionary: return false
 	if g.get("survey") not in ["available","building","complete"]: return false
 	if g.survey == "building" and g.get("due") != s.calendar_day: return false
-	if g.witch != (g.phase in ["night","day","away"]): return false
+	if g.witch != (g.phase in ["night","day","away","ending"]): return false
 	for id in Members.Catalog.heroes:
 		if id in Rescue.RECRUITS and g.phase == "recruit":
 			if id in s.member_states: return false
@@ -166,14 +179,18 @@ static func valid_state(s: CampaignState) -> bool:
 		if g.stock.get(item,-1)<0 or g.stock[item]>DATA.products[item].stock: return false
 	if not g.dispatch.is_empty():
 		if g.dispatch.get("member") not in s.member_states or g.dispatch.get("due") != s.calendar_day: return false
+	if g.phase == "ending":
+		return g.next == Departure.RUINS and Departure.RUINS+".closed" in s.applied_settlement_ids and s.quest_states.get(g.next,{}).get("status") in ["success","withdrawn","failure"]
 	if g.phase == "away":
 		var trip: Dictionary = s.quest_states.get(g.next,{})
 		if not Departure.valid_draft(trip) or trip.team.is_empty() or trip.team.size()>4 or trip.leader not in trip.team: return false
 		if not trip.get("effect") is Dictionary or not trip.get("loot") is Dictionary: return false
-		if trip.get("node") not in (["border","outpost"] if g.next == Departure.RELIC else ["ruins"]): return false
+		if trip.get("node") not in (["border","outpost","route","breakout","detour_normal","detour_critical"] if g.next == Departure.RELIC else ["ruins","elite","final"]): return false
+		if g.next == Departure.RELIC and trip.get("box",false) != (trip.node not in ["border","outpost"]): return false
+		if not trip.team.any(func(id): return Members.unavailable(s,id) == ""): return false
 		for item in trip.supplies:
 			if trip.supplies[item] < 0 or trip.supplies[item] > DATA.products[item].limit: return false
 		for id in trip.team:
-			if trip.team.count(id) != 1 or Members.unavailable(s,id) != "": return false
+			if trip.team.count(id) != 1 or id not in s.member_states or g.dispatch.get("member") == id: return false
 		return trip.get("status") == "active" and trip.day == s.calendar_day
 	return s.quest_states.get(g.next,{}).get("status") == "available"

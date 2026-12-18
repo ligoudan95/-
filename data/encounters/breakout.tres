@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="EncounterDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/definitions/encounter_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+encounter_id = "encounter.relic_02.breakout"
+title = "正面突围"
+board_size = Vector2i(12, 10)
+experience = 40
+walls = Array[Vector2i]([Vector2i(4, 1), Vector2i(4, 2), Vector2i(4, 7), Vector2i(4, 8)])
+starts = Array[Vector2i]([Vector2i(9, 3), Vector2i(9, 5), Vector2i(10, 2), Vector2i(10, 6)])
+deployment = Array[Dictionary]([
+{"id":"enemy.short_blade.1", "template":"enemy.short_blade", "label":"短刃1", "pos":Vector2i(5,2)},
+{"id":"enemy.slinger.2", "template":"enemy.slinger", "label":"投石2", "pos":Vector2i(5,7)},
+{"id":"enemy.short_blade.3", "template":"enemy.short_blade", "label":"短刃3", "pos":Vector2i(7,3)},
+{"id":"enemy.slinger.4", "template":"enemy.slinger", "label":"投石4", "pos":Vector2i(7,6)}
+])
+waves = Array[Array]([[
+{"id":"enemy.short_blade.5", "template":"enemy.short_blade", "label":"短刃5", "pos":Vector2i(11,3)},
+{"id":"enemy.short_blade.6", "template":"enemy.short_blade", "label":"短刃6", "pos":Vector2i(11,6)}
+]])
+exits = Array[Vector2i]([Vector2i(0, 4), Vector2i(1, 4)])

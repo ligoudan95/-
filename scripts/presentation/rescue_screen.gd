@@ -135,6 +135,16 @@ func _action(key: String) -> void:
 	elif b.phase == "deployment" and key == "cancel":
 		rescue.cancel_deployment()
 		_changed()
+	elif key in ["cage0","cage1","finish"] and not b.encounter.starts.is_empty() and b.phase == "active" and pending.is_empty() and not b.actor().enemy and not manual and mode.is_empty():
+		if key == "finish":
+			var exit := not b.encounter.exits.is_empty()
+			var interaction := b.preview("exit" if exit else "device",b.actor().pos if exit else b.encounter.device)
+			if interaction.ok: pending = interaction
+			else: message = interaction.message
+		else:
+			mode = "potion"
+			skill_key = "item.health" if key == "cage0" else "item.mana"
+			cursor = b.actor().pos
 	elif key.begins_with("cage") and b.phase == "active" and pending.is_empty() and not b.actor().enemy:
 		var plan := b.preview("cage",b.encounter.cage,[],key.right(1))
 		if plan.ok:
@@ -184,6 +194,8 @@ func _draw() -> void:
 			"skip":["离开现场？","返会后无法再调查此处。"], "leave":["确认放弃搜救并返会？","原委托关闭，失去临时战利品，保留此前经验。"],
 			"save":["覆盖委托存档 %d？" % slot,"该槽的当前记录将被替换。"],
 			"load":["读取委托存档 %d？" % slot,"尚未保存的进度将丢失。"]}
+		if prompt == "leave" and rescue.state.guild.get("phase") == "away":
+			labels.leave = ["确认放弃委托？","进入坏结局并结束 Demo。" if rescue.state.guild.next == Rescue.Trip.RUINS else "失去临时战利品和任务物品，返会后开放委托三。"]
 		_dialog(labels[prompt][0],labels[prompt][1],true)
 
 

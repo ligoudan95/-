@@ -263,13 +263,25 @@ func _draw() -> void:
 	diamond(Vector2(44,38),GOLD,0.52,2)
 	diamond(Vector2(44,38),GOLD,0.24)
 	var heading := "技能演练" if b.training else "林道初遇"
-	if rescue: heading = {"opening":"林道初遇","shelter":"石棚救援","ritual":"仪式遗址"}[rescue.q.node]
+	if rescue: heading = {"opening":"林道初遇","shelter":"石棚救援","ritual":"仪式遗址"}.get(rescue.q.node,b.encounter.title)
 	text(81,48,heading,27,PAPER)
 	if b.training:
 		_button("train",222,18,212,"重新整备   T")
 	else:
-		text(230,46,"委托一   /   林间救援",17,DIM)
-	if rescue and rescue.q.node == "ritual":
+		text(230,46,"委托一   /   林间救援" if b.encounter.starts.is_empty() else ("委托二" if rescue.state.guild.next == Rescue.Trip.RELIC else "委托三"),17,DIM)
+	if not b.encounter.starts.is_empty():
+		var goal := "击败全部敌人   ·   剩余 %d" % b.living(true).size()
+		if not b.encounter.exits.is_empty(): goal = "抵达金色区域按 F 离场    ·    已撤离 %d" % rescue.battle.escaped.size()
+		elif b.encounter.device.x >= 0:
+			goal = "阶段 %d / 3   ·   击败吞噬者" % rescue.battle.wave
+			if b.units.has(b.Enemies.BOSS):
+				var boss: Dictionary = b.units[b.Enemies.BOSS]
+				if b.campaign.guild.survey == "complete":
+					goal += "   召唤剩 %d 轮" % maxi(1,(2 if b.summons and boss.hp < 65 else 3)-b.summon_clock)
+				if boss.get("bound",false): goal += "   束缚至 %d 轮末" % rescue.battle.bound_until
+		elif b.encounter.target_id != "": goal = "优先击败弩猎精英"
+		text(328,47,goal,16,GOLD)
+	elif rescue and rescue.q.node == "ritual":
 		text(460,47,"击败首领  ·  " + ("人质安全" if rescue.battle.freed else "可提前救人"),17,GOLD)
 	elif rescue and rescue.q.node == "shelter":
 		var lesson := rescue.battle.lesson()
@@ -307,7 +319,8 @@ func _sidebar() -> void:
 		text(954,y+29,"敌" if u.enemy else "我",15,accent)
 		text(984,y+29,u.label,18,PAPER if u.hp else DIM)
 		var status := "敏 %d" % u.agility
-		if u.retired: status = "重伤"
+		if rescue and u.id in rescue.battle.escaped: status = "已撤离"
+		elif u.retired: status = "已转移"
 		elif u.dying > 0: status = "濒死%d" % u.dying
 		elif u.weak > 0: status = "虚弱%d" % u.weak
 		elif u.slow: status = "牵制"
@@ -317,12 +330,28 @@ func _sidebar() -> void:
 			var tag: String = u.effects.keys()[0]
 			status = Catalog.skills[tag].label if Catalog.skills.has(tag) else {"weaken":"削弱","screech":"尖啸","pierced":"穿甲"}.get(tag,"状态")
 		text(1062,y+28,status,14,GOLD if not status.begins_with("敏") else DIM)
-		text(1140,y+23,"%d / %d" % [u.hp,u.max_hp],15,PAPER,88)
+		var hp: int = rescue.battle.escaped.get(u.id,u.hp) if rescue else u.hp
+		text(1140,y+23,"%d / %d" % [hp,u.max_hp],15,PAPER,88)
 		draw_rect(Rect2(1140,y+31,88,5),INK)
-		draw_rect(Rect2(1140,y+31,88.0*u.hp/u.max_hp,5),accent)
+		draw_rect(Rect2(1140,y+31,88.0*hp/u.max_hp,5),accent)
 	draw_line(Vector2(950,463),Vector2(1234,463),EDGE,1)
 	text(950,498,"战况记录",18,GOLD)
-	if b.history.is_empty() and rescue and rescue.q.node == "ritual":
+	if not b.encounter.exits.is_empty():
+		var line_y := 528
+		for ally in b.units.values():
+			if ally.enemy: continue
+			var condition := "行动中"
+			if ally.id in rescue.battle.escaped: condition = "已自行撤离"
+			elif ally.retired: condition = "已转移至安全区域，重伤保留"
+			elif ally.dying: condition = "倒地 · 请先急救"
+			text(950,line_y,ally.label+"  "+condition,15,DIM)
+			line_y += 28
+		if not b.history.is_empty(): text(950,672,b.history.back().left(18),15,PAPER)
+		return
+	if b.history.is_empty() and not b.encounter.starts.is_empty():
+		text(950,535,"战中药剂 · J 生命 / K 魔力",16,PAPER)
+		text(950,569,"选自己或相邻队友，消耗 1 AP。",16,DIM)
+	elif b.history.is_empty() and rescue and rescue.q.node == "ritual":
 		text(950,535,"站在囚笼四邻格，花 2 AP 救人。",16,PAPER)
 		text(950,569,"成功后首领下回合少 1 AP。",16,DIM)
 		text(950,603,"击败首领也能自动救出失踪者。",16,DIM)
@@ -348,7 +377,7 @@ func _footer() -> void:
 	match b.phase:
 		"deployment":
 			if rescue:
-				title = "委托一   ·   %d 人出战" % b.living(false).size()
+				title = "战前部署   ·   %d 人出战" % b.living(false).size()
 				hint = "生命与魔力跨战斗保留。战败可重试本场。"
 				_button("cancel",520,633,180,"返回地图   Esc")
 				_button("accept",714,633,178,"开始战斗   Enter",true)
@@ -387,6 +416,9 @@ func _footer() -> void:
 					_: hint = "敌方意图   ·   %s %s   ·   命中率 %d%%   ·   伤害 %d" % [intent.get("label", "普攻"), b.units[intent.target].label, intent.chance, intent.damage]
 			elif not pending.is_empty():
 				match pending.action:
+					"potion": hint = "%s 恢复 %d · 消耗 1 瓶和 1 AP · 余 %d 瓶 / %d AP" % [b.units[pending.target].label,pending.gain,pending.remaining,b.ap-1]
+					"device": hint = "仅限一次 · 消耗密封匣和 1 AP，束缚并削弱至下轮末"
+					"exit": hint = "确认自行撤离？离场后无法回到本场战斗。"
 					"cage":
 						var check: Dictionary = pending.check
 						hint = "%s · %s %+d / DC %d  ·  2 AP，自然 1 受 4 伤害" % [check.label,check.attribute,check.bonus,check.dc]
@@ -406,6 +438,7 @@ func _footer() -> void:
 				_button("accept",714,633,178,"确认   Enter",true)
 			elif not mode.is_empty():
 				hint = "急救  ·  2 AP  ·  请选择相邻的倒地队友"
+				if mode == "potion": hint = "使用%s · 选择自己或相邻队员" % BattleService.Supplies.DATA.products[skill_key].label
 				if mode == "skill":
 					var skill: Dictionary = Catalog.skills[skill_key]
 					title = "%s    %d AP    魔力 %d    射程 %d" % [skill.label,skill.ap + int(u.effects.has("screech")),skill.mp,skill.reach]
@@ -430,7 +463,12 @@ func _footer() -> void:
 					var k: String = u.equipped[i]
 					var skill: Dictionary = Catalog.skills[k]
 					_button("slot_"+str(i+1),357+i*135,614,129,"%d  %s" % [i+1,skill.label],Skills.skill_error(b,u,k).is_empty())
-				if not b.encounter.boss_id.is_empty() and not rescue.battle.freed:
+				if not b.encounter.starts.is_empty():
+					_button("cage0",345,656,101,"生命 J ×%d" % b.trip.supplies.get("item.health",0))
+					_button("cage1",452,656,101,"魔力 K ×%d" % b.trip.supplies.get("item.mana",0))
+					if not b.encounter.exits.is_empty(): _button("finish",798,614,94,"撤离 F")
+					elif b.encounter.device.x >= 0 and b.trip.get("box",false) and Rescue.Trip.understood(b.campaign): _button("finish",798,614,94,"装置 F")
+				elif not b.encounter.boss_id.is_empty() and not rescue.battle.freed:
 					_button("cage0",497,614,119,"开锁 J")
 					_button("cage1",624,614,119,"破门 K")
 					_button("cage2",751,614,140,"破符 I")
@@ -438,10 +476,13 @@ func _footer() -> void:
 				_button("path",662,656,98,"路线 R")
 				_button("end",768,656,123,"结束 Space")
 				if b.training and (id.is_empty() or id==u.id): hint = "点击技能或按 1–4 选招，选空格移动，选敌人普攻。"
-				if u.equipped.is_empty(): hint = "未装配技能，按 T 重新整备。"
+				if u.equipped.is_empty(): hint = "未装配技能，可使用普攻。"
 				if b.warning.x>=0: hint = "震荡预警！下次首领行动时攻击红色十字区域。"
 	text(44,643,title,16 if title.length() > 17 else 19,PAPER)
-	text(48,679,hint if message.is_empty() else message,15,DIM if message.is_empty() else GOLD)
+	var tip := hint if message.is_empty() else message
+	if not b.encounter.starts.is_empty() and b.phase == "active" and not b.actor().enemy and pending.is_empty() and mode.is_empty() and not manual:
+		if tip.length() > 19: tip = tip.left(18) + "…"
+	text(48,679,tip,15,DIM if message.is_empty() else GOLD)
 
 
 func _modal() -> void:

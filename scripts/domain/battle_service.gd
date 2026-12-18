@@ -102,8 +102,9 @@ func start() -> bool:
 func _next_round() -> void:
 	if round_number > 0 and units.has(Enemies.BOSS):
 		_queue_summons()
-		_deploy_bats()
 	round_number += 1
+	_round_start()
+	_deploy_bats()
 	order = initiative()
 	turn = 0
 	while actor().hp == 0:
@@ -111,6 +112,10 @@ func _next_round() -> void:
 		turn += 1
 	ap = turn_ap(actor())
 	actor().effects.erase("char.rogue.4")
+
+
+func _round_start() -> void:
+	pass
 
 
 func turn_ap(unit: Dictionary) -> int:
@@ -141,6 +146,7 @@ func _deploy_bats() -> void:
 			for x in grid.bounds.size.x:
 				var pos := Vector2i(x,y)
 				if not grid.open(pos) or occupied_cells.has(pos): continue
+				if encounter.device.x >= 0 and BattleGrid.distance(pos,encounter.device) == 1: continue
 				var distance := BattleGrid.distance(pos,panel.pos)
 				if distance < nearest:
 					nearest = distance
@@ -217,6 +223,7 @@ func _hurt(unit: Dictionary, amount: int) -> void:
 
 
 static func budget(unit: Dictionary) -> int:
+	if unit.get("bound",false): return 0
 	var slow := 2 if unit.effects.has("char.mage.2") or unit.effects.has("char.ranger.3") else int(unit.slow)
 	return maxi(0, unit.stride - int(unit.weak > 0) - slow)
 
@@ -264,12 +271,16 @@ static func damage(source: Dictionary, target: Dictionary, base: int) -> int:
 	var weakness := 75 if source.weak > 0 else 100
 	var armor := maxi(0, target.defense - (2 if target.effects.has("char.guard.3") else int(target.effects.has("pierced"))))
 	var reduction := 2 if source.effects.has("weaken") else 0
-	return maxi(1, floori(base * level * growth * fatigue * weakness / 100000000.0) - armor - reduction)
+	var defense := armor * (0.5 if target.get("bound",false) else 1.0)
+	var hit := floori(base * level * growth * fatigue * weakness / 100000000.0 - defense - reduction)
+	return maxi(1, floori(hit * 0.5) if source.get("bound",false) else hit)
 
 
 static func attack_stats(source: Dictionary, target: Dictionary, base := 4) -> Dictionary:
 	var aim := (80 if source.enemy else 85) + 2 * floori((source.primary - 10) / 2.0)
 	var dodge := maxi(0, 2 * floori((target.agility - 10) / 2.0))
+	if source.get("bound",false): aim = floori(aim * 0.5)
+	if target.get("bound",false): dodge = floori(dodge * 0.5)
 	return {"chance": clampi(aim - dodge, 5, 95), "damage": damage(source, target, base)}
 
 
@@ -352,7 +363,7 @@ func execute(plan: Dictionary, enemy_turn: bool = false) -> Dictionary:
 		units[checked.target][item.field] += checked.gain
 		trip.supplies[checked.skill] -= 1
 		text = "%s 使用%s，%s +%d" % [u.label,item.label,units[checked.target].label,checked.gain]
-	elif plan.action in ["cage", "lesson"]:
+	elif plan.action in ["cage", "lesson", "exit", "device"]:
 		text = _interact(checked)
 		if text.is_empty(): return _reject("互动已失效")
 	elif plan.action != "end":
@@ -375,8 +386,7 @@ func execute(plan: Dictionary, enemy_turn: bool = false) -> Dictionary:
 	if history.size() > 100:
 		history.pop_front()
 	_after_action(checked)
-	var reinforcements_pending := not encounter.ambush.is_empty() and not units.has(encounter.ambush.id)
-	if boss_dead() or (not reinforcements_pending and living(true).is_empty() and not living(false).is_empty()):
+	if _objective_met():
 		phase = "victory"
 		# Leave HP, MP, revival weakness and pending fatigue on the result.
 		for unit in units.values():
@@ -393,6 +403,11 @@ func execute(plan: Dictionary, enemy_turn: bool = false) -> Dictionary:
 	elif ap == 0 or u.hp <= 0:
 		_advance()
 	return checked
+
+
+func _objective_met() -> bool:
+	var pending := not encounter.ambush.is_empty() and not units.has(encounter.ambush.id)
+	return boss_dead() or (not pending and living(true).is_empty() and not living(false).is_empty())
 
 
 func _interact(_plan: Dictionary) -> String:

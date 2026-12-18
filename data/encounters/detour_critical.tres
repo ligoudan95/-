@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="EncounterDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/definitions/encounter_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+encounter_id = "encounter.relic_02.detour_critical"
+title = "绕行遇险"
+board_size = Vector2i(12, 10)
+experience = 40
+walls = Array[Vector2i]([Vector2i(5, 3), Vector2i(5, 4), Vector2i(6, 6), Vector2i(6, 7)])
+starts = Array[Vector2i]([Vector2i(1, 2), Vector2i(1, 4), Vector2i(2, 6), Vector2i(3, 4)])
+deployment = Array[Dictionary]([
+{"id":"enemy.thornback", "template":"enemy.thornback", "label":"棘背兽", "pos":Vector2i(8,4)},
+{"id":"enemy.short_blade.2", "template":"enemy.short_blade", "label":"短刃2", "pos":Vector2i(7,2)},
+{"id":"enemy.short_blade.3", "template":"enemy.short_blade", "label":"短刃3", "pos":Vector2i(9,7)}
+])

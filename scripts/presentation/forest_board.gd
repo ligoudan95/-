@@ -156,7 +156,7 @@ func _piece(u: Dictionary) -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_rect(Rect2(p.x-20,p.y+8,40,6),INK)
 	draw_rect(Rect2(p.x-18,p.y+10,36.0*u.hp/u.max_hp,2.5),accent)
-	if b.training:
+	if b.training or u.id == b.encounter.target_id:
 		text(p.x-32,p.y+25,u.label,12,Color.WHITE,64)
 	if active:
 		draw_colored_polygon(PackedVector2Array([p+Vector2(-7,-68),p+Vector2(7,-68),p+Vector2(0,-60)]),GOLD)
@@ -188,6 +188,11 @@ func draw_board() -> void:
 		if options.has(cell):
 			diamond(p,Color("39ccbe66"),0.98)
 			diamond(p,Color("87f6dcaa"),0.9,1.4)
+	for cell in b.encounter.exits:
+		diamond(center(cell),GOLD,0.9,3)
+		text(center(cell).x-30,center(cell).y+5,"撤离",15,GOLD,60)
+	if b.encounter.device.x >= 0:
+		for d in BattleGrid.DIRECTIONS: diamond(center(b.encounter.device+d),GOLD,0.85,2)
 	for pos in b.mud.get("area",[]): diamond(center(pos),Color("492a20b0"),0.94)
 	if b.warning.x>=0:
 		for pos in b.Enemies.cross(b,b.warning): diamond(center(pos),Color("dc3832ba"),0.9)
@@ -207,8 +212,8 @@ func draw_board() -> void:
 				if plan.ok: diamond(center(pos),MINT if plan.hits.is_empty() else RED,0.92,2)
 		else:
 			for target in b.units.values():
-				if b.preview(action,target.pos).ok:
-					diamond(center(target.pos),MINT if mode == "aid" else RED,0.94,3)
+				if b.preview(action,target.pos,[],skill_key).ok:
+					diamond(center(target.pos),MINT if mode in ["aid","potion"] else RED,0.94,3)
 		for pos in pending.get("area",[]): diamond(center(pos),Color("ffbc5777"),0.9)
 		if pending.has("splash"):
 			for offset in BattleGrid.DIRECTIONS:
@@ -232,7 +237,12 @@ func draw_board() -> void:
 	var occupied := b.occupied()
 	rows.sort_custom(func(a,c): return a.x+a.y > c.x+c.y)
 	for cell in rows:
-		if cell == b.encounter.cage:
+		if cell == b.encounter.device:
+			var p := center(cell)
+			diamond(p,INK,0.95)
+			diamond(p,GOLD,0.95,2)
+			text(p.x-34,p.y+5,"装置",15,GOLD,68)
+		elif cell == b.encounter.cage:
 			var p := center(cell)
 			var color := MINT if rescue.battle.freed else GOLD
 			diamond(p,color,0.92,2)
