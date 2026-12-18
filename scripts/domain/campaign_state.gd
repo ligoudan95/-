@@ -97,6 +97,9 @@ func roll_range(stream_id: String, minimum: int, maximum: int, initial_seed: int
 		var saved_state := str(saved.get("state", ""))
 		if typeof(saved.get("state")) != TYPE_STRING or not saved_state.is_valid_int():
 			return {"ok": false, "error": "invalid_saved_stream_state"}
+		if not str(saved.get("seed", "")).is_valid_int():
+			return {"ok": false, "error": "invalid_saved_stream_seed"}
+		rng.seed = int(saved.seed)
 		rng.state = int(saved_state)
 	else:
 		rng.seed = initial_seed

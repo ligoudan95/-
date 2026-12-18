@@ -21,7 +21,7 @@ func get_slot_path(slot_id: int) -> String:
 	return "%s/slot_%d.json" % [_root_path, slot_id]
 
 
-func save_campaign(state: CampaignState, slot_id: int) -> Dictionary:
+func save_campaign(state: CampaignState, slot_id: int, validate_payload: Callable = Callable()) -> Dictionary:
 	var path := get_slot_path(slot_id)
 	if path.is_empty():
 		return _failure("invalid_slot", "Save slot must be between 1 and %d." % SLOT_COUNT)
@@ -49,7 +49,10 @@ func save_campaign(state: CampaignState, slot_id: int) -> Dictionary:
 	var verified := _decode_file(temporary_path)
 	if not verified.ok:
 		return _failure("temporary_validation_failed", "The written temporary save did not pass validation: %s" % verified.message)
-	var rotate_result := _rotate_backups(path)
+	if validate_payload.is_valid() and not validate_payload.call(verified.state):
+		_remove_if_exists(temporary_path)
+		return _failure("invalid_payload", "Saved game data failed validation.")
+	var rotate_result := _rotate_backups(path, validate_payload)
 	if not rotate_result.ok:
 		return rotate_result
 	var commit_result := _commit_temporary(path, temporary_path)
@@ -58,7 +61,7 @@ func save_campaign(state: CampaignState, slot_id: int) -> Dictionary:
 	return {"ok": true, "slot_id": slot_id, "path": path, "campaign_id": state.campaign_id}
 
 
-func load_campaign(slot_id: int) -> Dictionary:
+func load_campaign(slot_id: int, validate_payload: Callable = Callable()) -> Dictionary:
 	var primary_path := get_slot_path(slot_id)
 	if primary_path.is_empty():
 		return _failure("invalid_slot", "Save slot must be between 1 and %d." % SLOT_COUNT)
@@ -73,16 +76,23 @@ func load_campaign(slot_id: int) -> Dictionary:
 	for candidate in candidates:
 		if not FileAccess.file_exists(candidate):
 			continue
-		var decoded := _decode_file(candidate)
+		var decoded := _decode_candidate(candidate, validate_payload)
 		if decoded.ok:
 			decoded["slot_id"] = slot_id
 			decoded["recovered"] = candidate != primary_path
 			decoded["recovery_source"] = candidate
 			return decoded
 		last_error = decoded
-		if candidate == primary_path and decoded.error_code in ["unsupported_schema", "unsupported_content_version"]:
+		if candidate == primary_path and decoded.error_code in ["unsupported_schema", "unsupported_content_version", "unsupported_state_schema"]:
 			return decoded
 	return last_error
+
+
+func _decode_candidate(path: String, validate_payload: Callable) -> Dictionary:
+	var decoded := _decode_file(path)
+	if decoded.ok and validate_payload.is_valid() and not validate_payload.call(decoded.state):
+		return _failure("invalid_payload", "Saved game data failed validation.")
+	return decoded
 
 
 func _decode_file(path: String) -> Dictionary:
@@ -148,14 +158,17 @@ func _write_json(path: String, data: Dictionary) -> Dictionary:
 	return {"ok": true}
 
 
-func _rotate_backups(primary_path: String) -> Dictionary:
+func _rotate_backups(primary_path: String, validate_payload: Callable) -> Dictionary:
+	# Never rotate corrupt data over a working recovery point.
+	if not FileAccess.file_exists(primary_path) or not _decode_candidate(primary_path, validate_payload).ok:
+		return {"ok": true}
 	var backup_one := _backup_path(primary_path, 1)
 	var backup_two := _backup_path(primary_path, 2)
 	var pending_one := backup_one + ".pending"
 	var pending_two := backup_two + ".pending"
 	_remove_if_exists(pending_one)
 	_remove_if_exists(pending_two)
-	if FileAccess.file_exists(backup_one):
+	if FileAccess.file_exists(backup_one) and _decode_candidate(backup_one, validate_payload).ok:
 		var copy_two_error := DirAccess.copy_absolute(ProjectSettings.globalize_path(backup_one), ProjectSettings.globalize_path(pending_two))
 		if copy_two_error != OK:
 			_remove_if_exists(pending_two)
@@ -209,6 +222,8 @@ func _remove_if_exists(path: String) -> void:
 
 func _failure(code: String, message: String) -> Dictionary:
 	return {"ok": false, "error_code": code, "message": message}
+
+
 static func _is_integer_value(value: Variant) -> bool:
 	if typeof(value) == TYPE_INT:
 		return true

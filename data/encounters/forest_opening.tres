@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EncounterDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/definitions/encounter_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+encounter_id = "encounter.rescue_01.opening"
+board_size = Vector2i(12, 10)
+walls = Array[Vector2i]([Vector2i(5, 3), Vector2i(5, 4), Vector2i(5, 5)])
+experience = 30
+deployment = Array[Dictionary]([
+{"id":"char.guard", "label":"陆砚", "role":"战士", "enemy":false, "pos":Vector2i(1, 2), "max_hp":13, "mp":0, "defense":3, "agility":7, "primary":12, "stride":3, "reach":1},
+{"id":"char.mage", "label":"闻星", "role":"法师", "enemy":false, "pos":Vector2i(1, 4), "max_hp":10, "mp":30, "defense":0, "agility":8, "primary":12, "stride":3, "reach":1},
+{"id":"char.rogue", "label":"乔芽", "role":"盗贼", "enemy":false, "pos":Vector2i(2, 6), "max_hp":11, "mp":0, "defense":1, "agility":12, "primary":12, "stride":5, "reach":1},
+{"id":"enemy.short_blade.1", "label":"短刃甲", "role":"哥布林", "enemy":true, "pos":Vector2i(8, 2), "max_hp":14, "mp":0, "defense":0, "agility":10, "primary":10, "stride":4, "reach":1},
+{"id":"enemy.slinger", "label":"投石手", "role":"哥布林", "enemy":true, "pos":Vector2i(9, 4), "max_hp":12, "mp":0, "defense":0, "agility":8, "primary":10, "stride":3, "reach":5},
+{"id":"enemy.short_blade.2", "label":"短刃乙", "role":"哥布林", "enemy":true, "pos":Vector2i(8, 7), "max_hp":14, "mp":0, "defense":0, "agility":10, "primary":10, "stride":4, "reach":1}
+])
