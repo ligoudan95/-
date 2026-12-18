@@ -9,7 +9,8 @@ const KEYS := {"accept": KEY_ENTER, "cancel": KEY_ESCAPE, "end": KEY_SPACE,
 	"path": KEY_R, "clear": KEY_BACKSPACE, "log": KEY_TAB, "pause": KEY_P,
 	"save": KEY_S, "load": KEY_L, "slot": KEY_C, "abandon": KEY_A, "finish": KEY_F,
 	"slot_1":KEY_1,"slot_2":KEY_2,"slot_3":KEY_3,"slot_4":KEY_4,"slot_5":KEY_5,
-	"aid":KEY_H,"train":KEY_T,"party":KEY_Q,"master":KEY_M,"level":KEY_U}
+	"aid":KEY_H,"train":KEY_T,"party":KEY_Q,"master":KEY_M,"level":KEY_U,
+	"quest":KEY_N,"resume":KEY_O,"cage0":KEY_J,"cage1":KEY_K,"cage2":KEY_I}
 const MOVES := {"right": Vector2i.RIGHT, "left": Vector2i.LEFT, "up": Vector2i.UP, "down": Vector2i.DOWN}
 var buttons := {}
 var slot := 1
@@ -63,6 +64,10 @@ func _process(delta: float) -> void:
 		_reset_cursor()
 
 
+func _board_blocked() -> bool:
+	return not overlay.is_empty()
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed:
 		for key in KEYS:
@@ -83,7 +88,7 @@ func _input(event: InputEvent) -> void:
 				if clicked:
 					_action(key)
 				return
-		if not overlay.is_empty() or b.phase != "active" or b.actor().enemy:
+		if _board_blocked() or b.phase != "active" or b.actor().enemy:
 			return
 		var cell := cell_at(mouse)
 		# Keep the center of the walkable tile behind a sprite clickable.
@@ -257,12 +262,20 @@ func _draw() -> void:
 	draw_line(Vector2(24,75),Vector2(1256,75),EDGE,1)
 	diamond(Vector2(44,38),GOLD,0.52,2)
 	diamond(Vector2(44,38),GOLD,0.24)
-	text(81,48,"技能演练" if b.training else "林道初遇",27,PAPER)
+	var heading := "技能演练" if b.training else "林道初遇"
+	if rescue: heading = {"opening":"林道初遇","shelter":"石棚救援","ritual":"仪式遗址"}[rescue.q.node]
+	text(81,48,heading,27,PAPER)
 	if b.training:
 		_button("train",222,18,212,"重新整备   T")
 	else:
 		text(230,46,"委托一   /   林间救援",17,DIM)
-	text(474,47,"击败吞噬者  ·  召唤 %d/%d" % [b.summon_clock,2 if b.summons and b.units["enemy.ruin_devourer"].hp < 65 else 3] if b.units.has("enemy.ruin_devourer") else "击败全部敌人    %d / 3" % (3-b.living(true).size()),18,GOLD)
+	if rescue and rescue.q.node == "ritual":
+		text(460,47,"击败首领  ·  " + ("人质安全" if rescue.battle.freed else "可提前救人"),17,GOLD)
+	elif rescue and rescue.q.node == "shelter":
+		var lesson := rescue.battle.lesson()
+		text(460,47,"清除剩余敌人" if lesson == "" else "教学  ·  使用" + Catalog.skills[lesson].label + "  [1]",17,GOLD)
+	else:
+		text(474,47,"击败吞噬者  ·  召唤 %d/%d" % [b.summon_clock,2 if b.summons and b.units["enemy.ruin_devourer"].hp < 65 else 3] if b.units.has("enemy.ruin_devourer") else "击败全部敌人    %d / 3" % (3-b.living(true).size()),18,GOLD)
 	_button("slot",749,18,100,"槽位 %d   C" % slot)
 	_button("save",858,18,124,"保存  Ctrl+S")
 	_button("load",991,18,124,"读取  Ctrl+L")
@@ -309,7 +322,14 @@ func _sidebar() -> void:
 		draw_rect(Rect2(1140,y+31,88.0*u.hp/u.max_hp,5),accent)
 	draw_line(Vector2(950,463),Vector2(1234,463),EDGE,1)
 	text(950,498,"战况记录",18,GOLD)
-	if b.history.is_empty() and not b.training:
+	if b.history.is_empty() and rescue and rescue.q.node == "ritual":
+		text(950,535,"站在囚笼四邻格，花 2 AP 救人。",16,PAPER)
+		text(950,569,"成功后首领下回合少 1 AP。",16,DIM)
+		text(950,603,"击败首领也能自动救出失踪者。",16,DIM)
+	elif b.history.is_empty() and rescue and rescue.q.node == "shelter":
+		text(950,535,"按顺序尝试背刺、重斩、奥术弹。",16,PAPER)
+		text(950,569,"倒地后可用 H 急救相邻队友。",16,DIM)
+	elif b.history.is_empty() and not b.training:
 		text(950,535,"陆砚、闻星、乔芽已就位。",16,PAPER)
 		text(950,569,"绕过石墙，从上下两路接敌。",16,DIM)
 		text(950,603,"小心投石手，射程 5 格。",16,DIM)
@@ -327,8 +347,17 @@ func _footer() -> void:
 	var hint := "敏捷高者先行动。每回合 3 AP，移动和普攻各消耗 1 AP。"
 	match b.phase:
 		"deployment":
-			_button("train",522,633,180,"技能演练   T",true)
-			_button("accept",714,633,178,"初遇战   Enter")
+			if rescue:
+				title = "委托一   ·   %d 人出战" % b.living(false).size()
+				hint = "生命与魔力跨战斗保留。战败可重试本场。"
+				_button("cancel",520,633,180,"返回地图   Esc")
+				_button("accept",714,633,178,"开始战斗   Enter",true)
+			else:
+				hint = "按 N 开始搜救，O 继续自动档。"
+				_button("quest",336,633,145,"新委托  N",true)
+				_button("resume",488,633,128,"继续  O")
+				_button("train",623,633,122,"演练  T")
+				_button("accept",752,633,147,"单场  Enter")
 		"victory", "abandoned":
 			title = "林道已清理" if b.phase == "victory" else "已撤出林道"
 			hint = "参战队员各获得 %d 经验。" % BattleService.OPENING.experience if b.phase == "victory" else "未获得战斗经验。"
@@ -358,6 +387,9 @@ func _footer() -> void:
 					_: hint = "敌方意图   ·   %s %s   ·   命中率 %d%%   ·   伤害 %d" % [intent.get("label", "普攻"), b.units[intent.target].label, intent.chance, intent.damage]
 			elif not pending.is_empty():
 				match pending.action:
+					"cage":
+						var check: Dictionary = pending.check
+						hint = "%s · %s %+d / DC %d  ·  2 AP，自然 1 受 4 伤害" % [check.label,check.attribute,check.bonus,check.dc]
 					"aid":
 						hint = "急救 %s   ·   2 AP   ·   恢复 %d 生命，虚弱 2 回合" % [b.units[pending.target].label,pending.heal]
 						if pending.get("instinct",false): hint += "   急救本能 · 自身 +%d" % pending.heals[u.id]
@@ -398,6 +430,10 @@ func _footer() -> void:
 					var k: String = u.equipped[i]
 					var skill: Dictionary = Catalog.skills[k]
 					_button("slot_"+str(i+1),357+i*135,614,129,"%d  %s" % [i+1,skill.label],Skills.skill_error(b,u,k).is_empty())
+				if not b.encounter.boss_id.is_empty() and not rescue.battle.freed:
+					_button("cage0",497,614,119,"开锁 J")
+					_button("cage1",624,614,119,"破门 K")
+					_button("cage2",751,614,140,"破符 I")
 				_button("aid",564,656,90,"急救 H")
 				_button("path",662,656,98,"路线 R")
 				_button("end",768,656,123,"结束 Space")

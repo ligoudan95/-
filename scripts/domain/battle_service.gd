@@ -7,6 +7,7 @@ const Skills = preload("res://scripts/domain/skill_rules.gd")
 const OPENING := preload("res://data/encounters/forest_opening.tres")
 const STREAM := "battle.opening.hit"
 const REWARD := "encounter.rescue_01.opening.victory"
+var encounter: EncounterDefinition = OPENING
 var campaign: CampaignState
 var grid := BattleGrid.new(OPENING)
 var units := {}
@@ -18,6 +19,7 @@ var phase := "deployment"
 var revision := 0
 var history: Array = []
 var training := false
+var expedition := false
 var journal := []
 var mud := {}
 var warning := Vector2i(-1,-1)
@@ -98,8 +100,12 @@ func _next_round() -> void:
 	while actor().hp == 0:
 		_finish_turn(actor())
 		turn += 1
-	ap = actor().max_ap
+	ap = turn_ap(actor())
 	actor().effects.erase("char.rogue.4")
+
+
+func turn_ap(unit: Dictionary) -> int:
+	return unit.max_ap
 
 
 func _queue_summons() -> void:
@@ -137,9 +143,13 @@ func _deploy_bats() -> void:
 		_add_unit(panel)
 
 
+func is_boss(unit: Dictionary) -> bool:
+	return unit.template == Enemies.BOSS or unit.id == encounter.boss_id
+
+
 func boss_dead() -> bool:
 	for unit in units.values():
-		if unit.template == "enemy.ruin_devourer" and unit.hp <= 0: return true
+		if is_boss(unit) and unit.hp <= 0: return true
 	return false
 
 
@@ -170,7 +180,7 @@ func _advance() -> void:
 	while turn + 1 < order.size():
 		turn += 1
 		if actor().hp > 0:
-			ap = actor().max_ap
+			ap = turn_ap(actor())
 			actor().effects.erase("char.rogue.4")
 			return
 		_finish_turn(actor())
@@ -316,6 +326,9 @@ func execute(plan: Dictionary, enemy_turn: bool = false) -> Dictionary:
 	if plan.action == "move":
 		walk(u,plan.route)
 		text = "%s  移至 (%d, %d)" % [u.label, plan.cell.x, plan.cell.y]
+	elif plan.action in ["cage", "lesson"]:
+		text = _interact(checked)
+		if text.is_empty(): return _reject("互动已失效")
 	elif plan.action != "end":
 		var stream: Dictionary = campaign.random_streams.get(STREAM,{})
 		if not stream.is_empty() and (not str(stream.get("state","")).is_valid_int() or not str(stream.get("seed","")).is_valid_int()):
@@ -325,17 +338,19 @@ func execute(plan: Dictionary, enemy_turn: bool = false) -> Dictionary:
 		if delta.x != delta.y: u.facing = signi(delta.x - delta.y)
 		text = Skills.resolve(self,checked)
 		text += Enemies.after(self,checked)
-	if training:
+	if training or expedition:
 		var path := []
 		for step in plan.via: path.append([step.x,step.y])
 		journal.append([plan.action,plan.cell.x,plan.cell.y,path,plan.get("skill","")])
 	ap -= checked.cost
 	revision += 1
-	checked.event_id = "%s.%d" % [OPENING.encounter_id, revision]
+	checked.event_id = "%s.%d" % [encounter.encounter_id, revision]
 	history.append(text)
 	if history.size() > 100:
 		history.pop_front()
-	if boss_dead() or (living(true).is_empty() and not living(false).is_empty()):
+	_after_action(checked)
+	var reinforcements_pending := not encounter.ambush.is_empty() and not units.has(encounter.ambush.id)
+	if boss_dead() or (not reinforcements_pending and living(true).is_empty() and not living(false).is_empty()):
 		phase = "victory"
 		# Leave HP, MP, revival weakness and pending fatigue on the result.
 		for unit in units.values():
@@ -344,7 +359,7 @@ func execute(plan: Dictionary, enemy_turn: bool = false) -> Dictionary:
 		mud.clear()
 		warning = Enemies.NONE
 		queued_bats.clear()
-		if not training: _award()
+		if not training and not expedition: _award()
 	elif living(false).is_empty():
 		phase = "defeat"
 	if phase != "active":
@@ -352,6 +367,14 @@ func execute(plan: Dictionary, enemy_turn: bool = false) -> Dictionary:
 	elif ap == 0 or u.hp <= 0:
 		_advance()
 	return checked
+
+
+func _interact(_plan: Dictionary) -> String:
+	return ""
+
+
+func _after_action(_plan: Dictionary) -> void:
+	pass
 
 
 func _award() -> void:

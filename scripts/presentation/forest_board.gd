@@ -8,9 +8,11 @@ const INK := Color("0f1d26")
 # Logical +X runs from lower left to upper right. Only the projection changes.
 const ORIGIN := Vector2(426, 560)
 const TILE := [Vector2(0,-20), Vector2(40,0), Vector2(0,20), Vector2(-40,0)]
+const Rescue = preload("res://scripts/application/rescue_session.gd")
+var rescue: Rescue
 var game := BattleSession.new()
 var b: BattleService:
-	get: return game.battle
+	get: return rescue.battle if rescue and rescue.battle else game.battle
 var cursor: Vector2i
 var points := []
 var pending := {}
@@ -230,7 +232,15 @@ func draw_board() -> void:
 	var occupied := b.occupied()
 	rows.sort_custom(func(a,c): return a.x+a.y > c.x+c.y)
 	for cell in rows:
-		if b.grid.walls.has(cell):
+		if cell == b.encounter.cage:
+			var p := center(cell)
+			var color := MINT if rescue.battle.freed else GOLD
+			diamond(p,color,0.92,2)
+			for x in [-16,-8,0,8,16]: draw_line(p+Vector2(x,4),p+Vector2(x,-30),color,3)
+			diamond(p-Vector2(0,30),INK,0.7)
+			diamond(p-Vector2(0,30),color,0.7,2)
+			text(p.x-34,p.y-26,"已救出" if rescue.battle.freed else "囚笼",14,color,68)
+		elif b.grid.walls.has(cell):
 			_stone(center(cell))
 		elif occupied.has(cell):
 			_piece(b.units[occupied[cell]])

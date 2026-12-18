@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="QuestDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/definitions/quest_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stable_id = &"quest.rescue_01"
+title_key = &"quest.rescue_01.title"
+start_node_id = &"opening"
+node_ids = PackedStringArray("opening", "camp", "valley", "shelter", "testimony", "reinforce", "ritual", "site", "guild")
+required_character_ids = PackedStringArray("char.guard", "char.mage", "char.rogue")
+transitions = Array[Dictionary]([
+{"from":"opening", "to":"camp", "on":["victory"]},
+{"from":"camp", "to":"valley", "on":["critical","success","failure","fumble"]},
+{"from":"valley", "to":"shelter", "on":["critical","success","failure","fumble"]},
+{"from":"shelter", "to":"testimony", "on":["victory"]},
+{"from":"testimony", "to":"reinforce", "on":["critical","success","failure","fumble"]},
+{"from":"reinforce", "to":"ritual", "on":["joined"]},
+{"from":"ritual", "to":"site", "on":["victory"]},
+{"from":"site", "to":"guild", "on":["critical","success","failure","fumble","skip"]}
+])
+events = {
+"camp":{"id":"event.rescue_01.camp","dc":10,"xp":5,"methods":[["搜寻足迹",1,"track"],["安抚伤员",4,"comfort"]],"success":"发现了被人割断的绳结。临时获得根茎 ×1。","failure":"没能看清来路，两名幸存者已安全转移。","critical":"绳结断面平整，是利刃所切。"},
+"valley":{"id":"event.rescue_01.valley","dc":10,"xp":5,"methods":[["涉水渡河",5,"endurance"],["踏石过河",2,"balance"]],"success":"沿浅滩发现了石棚的快捷入口。","failure":"落水后被队友拉上岸。","critical":"石下有一处安全落脚点。"},
+"testimony":{"id":"event.rescue_01.testimony","dc":10,"xp":5,"methods":[["梳理时间",3,"reason"],["对照证词",3,"compare"]],"success":"两队收到的地图标记出自同一人。","failure":"无法确定设伏时间，但证词已经吻合。","critical":"地图上的墨迹比委托书更新。"},
+"site":{"id":"event.rescue_01.site","dc":12,"xp":5,"methods":[["查看刻痕",1,"observe"],["辨认符号",3,"symbol"]],"success":"记录反向刻痕，仪式残符已存入公会档案。","failure":"雨水冲淡了痕迹，未能辨认。","critical":"反向刻痕贯穿内外两圈。","clue":"clue.rescue_ritual"}
+}
+completion = {"gold":35,"xp":20,"next":"quest.relic_02"}

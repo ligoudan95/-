@@ -131,6 +131,8 @@ func _decode_file(path: String) -> Dictionary:
 		return _failure("corrupt_save", "Calendar day and gold must be integers.")
 	if int(state_data.state_schema_version) != CampaignState.STATE_SCHEMA_VERSION:
 		return _failure("unsupported_state_schema", "Campaign state schema is not supported.")
+	if state_data.has("inventory") and not state_data.inventory is Dictionary:
+		return _failure("corrupt_save", "Inventory must be a JSON object.")
 	if not state_data.member_states is Dictionary or not state_data.quest_states is Dictionary or not state_data.random_streams is Dictionary:
 		return _failure("corrupt_save", "Member, quest and random stream state fields must be JSON objects.")
 	for array_key in ["permanent_clue_ids", "completed_tutorial_ids", "applied_settlement_ids"]:

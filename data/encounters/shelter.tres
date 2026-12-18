@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="EncounterDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/definitions/encounter_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+encounter_id = "encounter.rescue_01.shelter"
+board_size = Vector2i(12, 10)
+walls = Array[Vector2i]([Vector2i(5, 1), Vector2i(5, 2), Vector2i(5, 6), Vector2i(5, 7)])
+experience = 40
+deployment = Array[Dictionary]([
+{"id":"char.guard", "template":"char.guard", "label":"陆砚", "pos":Vector2i(1, 2)},
+{"id":"char.mage", "template":"char.mage", "label":"闻星", "pos":Vector2i(1, 4)},
+{"id":"char.rogue", "template":"char.rogue", "label":"乔芽", "pos":Vector2i(2, 6)},
+{"id":"enemy.short_blade.1", "template":"enemy.short_blade", "label":"短刃甲", "pos":Vector2i(8,2)},
+{"id":"enemy.short_blade.2", "template":"enemy.short_blade", "label":"短刃乙", "pos":Vector2i(8,5)},
+{"id":"enemy.slinger", "template":"enemy.slinger", "label":"投石手", "pos":Vector2i(9,3)}
+])
+ambush = {"id":"enemy.raider", "template":"enemy.raider", "label":"掠夺者", "pos":Vector2i(10,7)}

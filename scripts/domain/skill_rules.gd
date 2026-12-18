@@ -199,7 +199,7 @@ static func prepare(b, p: Dictionary, key: String) -> Dictionary:
 		p.hits.append(hit)
 		p.damage = hit.damage
 		p.chance = hit.chance
-		if key == "char.mage.1" and hit.loss == t.hp and t.template != b.Enemies.BOSS:
+		if key == "char.mage.1" and hit.loss == t.hp and not b.is_boss(t):
 			p.splash = {}
 			for other in b.units.values():
 				if other.hp > 0 and BattleGrid.distance(cell, other.pos) == 1 and b.grid.visible(cell, other.pos):

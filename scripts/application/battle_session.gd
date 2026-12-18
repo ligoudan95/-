@@ -122,20 +122,25 @@ func _replay(state: CampaignState, data: Dictionary):
 	var sim := BattleSession.new()
 	sim.train(selection)
 	var b := sim.battle
-	for row in data.journal:
-		if not row is Array or row.size() != 5 or not row[0] is String or not row[4] is String: return null
-		if not _number(row[1],0,11) or not _number(row[2],0,9) or not row[3] is Array: return null
-		var path := []
-		for pair in row[3]:
-			if not pair is Array or pair.size()!=2 or not _number(pair[0],0,11) or not _number(pair[1],0,9): return null
-			path.append(Vector2i(int(pair[0]),int(pair[1])))
-		var plan := b.preview(row[0],Vector2i(int(row[1]),int(row[2])),path,row[4])
-		if not plan.ok or not b.execute(plan,b.actor().enemy).ok: return null
+	if not replay_actions(b,data.journal): return null
 	if data.get("phase") == "abandoned": sim.abandon()
 	if data.get("phase") != b.phase: return null
 	# The first playable build stored commands without a state digest.
 	if data.exercise == EXERCISE_VERSION and data.get("digest") != _exercise_digest(b): return null
 	return sim
+
+
+static func replay_actions(b: BattleService, actions: Array) -> bool:
+	for row in actions:
+		if not row is Array or row.size() != 5 or not row[0] is String or not row[4] is String: return false
+		if not _number(row[1],0,11) or not _number(row[2],0,9) or not row[3] is Array: return false
+		var path := []
+		for pair in row[3]:
+			if not pair is Array or pair.size()!=2 or not _number(pair[0],0,11) or not _number(pair[1],0,9): return false
+			path.append(Vector2i(int(pair[0]),int(pair[1])))
+		var plan := b.preview(row[0],Vector2i(int(row[1]),int(row[2])),path,row[4])
+		if not plan.ok or not b.execute(plan,b.actor().enemy).ok: return false
+	return true
 
 
 func _valid_save(state: CampaignState) -> bool:

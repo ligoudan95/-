@@ -9,6 +9,7 @@ const RANDOM_ENGINE_VERSION := "4.8"
 var campaign_id: String = ""
 var calendar_day: int = 1
 var gold: int = 120
+var inventory: Dictionary = {}
 var member_states: Dictionary = {}
 var quest_states: Dictionary = {}
 var permanent_clue_ids: PackedStringArray = PackedStringArray()
@@ -31,6 +32,10 @@ func validate() -> Array[String]:
 		errors.append("calendar_day must be at least 1")
 	if gold < 0:
 		errors.append("gold cannot be negative")
+	for id in inventory:
+		var count: Variant = inventory[id]
+		if not is_stable_id(str(id)) or not (count is int or count is float) or count < 0 or count != int(count):
+			errors.append("invalid inventory entry: %s" % str(id))
 	for key in member_states.keys():
 		if not is_stable_id(str(key)):
 			errors.append("invalid member ID: %s" % str(key))
@@ -119,6 +124,7 @@ func to_dictionary() -> Dictionary:
 		"campaign_id": campaign_id,
 		"calendar_day": calendar_day,
 		"gold": gold,
+		"inventory": inventory.duplicate(),
 		"member_states": member_states.duplicate(true),
 		"quest_states": quest_states.duplicate(true),
 		"permanent_clue_ids": Array(permanent_clue_ids),
@@ -133,6 +139,7 @@ static func from_dictionary(data: Dictionary) -> CampaignState:
 	state.campaign_id = str(data.get("campaign_id", ""))
 	state.calendar_day = int(data.get("calendar_day", 0))
 	state.gold = int(data.get("gold", -1))
+	if data.get("inventory") is Dictionary: state.inventory = data.inventory.duplicate()
 	state.member_states = data.get("member_states", {}).duplicate(true)
 	state.quest_states = data.get("quest_states", {}).duplicate(true)
 	state.random_streams = data.get("random_streams", {}).duplicate(true)

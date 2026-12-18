@@ -11,6 +11,8 @@ const CURRENT_SCHEMA_VERSION := 1
 @export var node_ids: PackedStringArray = PackedStringArray()
 @export var transitions: Array[Dictionary] = []
 @export var required_character_ids: PackedStringArray = PackedStringArray()
+@export var events: Dictionary = {}
+@export var completion: Dictionary = {}
 
 
 func validate_definition() -> Array[String]:
@@ -42,4 +44,16 @@ func validate_definition() -> Array[String]:
 			errors.append("transition source %s is not declared in %s" % [from_id, String(stable_id)])
 		if not seen.has(to_id):
 			errors.append("transition target %s is not declared in %s" % [to_id, String(stable_id)])
+	var event_ids := {}
+	for node in events:
+		var event: Dictionary = events[node]
+		var id := str(event.get("id",""))
+		if not seen.has(node) or not CampaignState.is_stable_id(id) or event_ids.has(id):
+			errors.append("invalid event identity: %s" % id)
+		event_ids[id] = true
+		if event.get("dc",0) <= 0 or event.get("xp",-1) < 0 or event.get("methods",[]).is_empty():
+			errors.append("missing check or reward: %s" % id)
+		for outcome in ["critical","success","failure","fumble"]:
+			var exits := transitions.filter(func(edge): return edge.get("from") == node and outcome in edge.get("on",[]))
+			if exits.size() != 1: errors.append("expected one exit: %s / %s" % [node,outcome])
 	return errors

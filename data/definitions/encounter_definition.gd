@@ -8,3 +8,7 @@ class_name EncounterDefinition
 @export var experience: int
 # Array order is the stable initiative tie-breaker. Stats are level-one combat panels.
 @export var deployment: Array[Dictionary]
+@export var ambush: Dictionary = {}
+@export var cage := Vector2i(-1, -1)
+@export var safe_point := Vector2i(-1, -1)
+@export var boss_id := ""
