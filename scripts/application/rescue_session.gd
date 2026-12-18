@@ -6,6 +6,7 @@ const VERSION := 1
 const Guild = preload("res://scripts/domain/guild_service.gd")
 const Trip = Guild.Departure
 var preparation := Guild.Departure.empty_draft()
+var notes := preload("res://scripts/application/field_notes.gd").new()
 var saves: CampaignSaveService
 var automatic: CampaignSaveService
 
@@ -21,6 +22,10 @@ func commit_guild(quote: Dictionary) -> Dictionary:
 	var result := Guild.confirm(state,quote)
 	if not result.ok: return result
 	state = result.state
+	if quote.action == "upgrade": notes.complete("growth")
+	if quote.action == "drink": notes.complete("potion")
+	if quote.action in ["breakout","depart","explore","observe","archive","withdraw"]:
+		notes.record("选择",result.message)
 	if quote.action == "depart": preparation = Guild.Departure.empty_draft()
 	return result
 
@@ -28,7 +33,7 @@ func commit_guild(quote: Dictionary) -> Dictionary:
 # The persisted campaign is the checkpoint. Current combat is rebuilt separately.
 func save_slot(slot: int) -> Dictionary:
 	var copy := CampaignState.from_dictionary(state.to_dictionary())
-	var record := {"version":VERSION,"phase":"map"}
+	var record := {"version":VERSION,"phase":"map","notes":notes.snapshot()}
 	if Guild.phase(state) == "day": record.preparation = preparation.duplicate(true)
 	if battle:
 		if battle.phase == "victory": return {"ok":false}
@@ -45,6 +50,7 @@ func load_slot(slot: int) -> Dictionary:
 	if not result.ok: return result
 	var candidate = _restore(result.state)
 	if candidate == null: return {"ok":false}
+	notes = candidate.notes
 	state = candidate.state
 	preparation = candidate.preparation
 	battle = candidate.battle
@@ -82,6 +88,7 @@ func _restore(copy: CampaignState):
 	if data.get("node","") not in Definition.node_ids: return null
 	if (data.status == "active") == copy.applied_settlement_ids.has(SETTLEMENT): return null
 	var candidate = get_script().new()
+	if not record.get("notes",{}) is Dictionary or not candidate.notes.restore(record.get("notes",{})): return null
 	candidate.state = CampaignState.from_dictionary(copy.to_dictionary())
 	candidate.state.quest_states.erase(SAVE_KEY)
 	# JSON decodes all numbers as floats. Combat and growth expect integer panels.

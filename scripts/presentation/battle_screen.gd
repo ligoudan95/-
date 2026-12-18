@@ -9,7 +9,7 @@ const KEYS := {"accept": KEY_ENTER, "cancel": KEY_ESCAPE, "end": KEY_SPACE,
 	"path": KEY_R, "clear": KEY_BACKSPACE, "log": KEY_TAB, "pause": KEY_P,
 	"save": KEY_S, "load": KEY_L, "slot": KEY_C, "abandon": KEY_A, "finish": KEY_F,
 	"slot_1":KEY_1,"slot_2":KEY_2,"slot_3":KEY_3,"slot_4":KEY_4,"slot_5":KEY_5,
-	"aid":KEY_H,"train":KEY_T,"party":KEY_Q,"master":KEY_M,"level":KEY_U,
+	"aid":KEY_H,"train":KEY_T,"party":KEY_Q,"next":KEY_E,"guide":KEY_F1,"skip_fx":KEY_Z,"master":KEY_M,"level":KEY_U,
 	"quest":KEY_N,"resume":KEY_O,"cage0":KEY_J,"cage1":KEY_K,"cage2":KEY_I}
 const MOVES := {"right": Vector2i.RIGHT, "left": Vector2i.LEFT, "up": Vector2i.UP, "down": Vector2i.DOWN}
 var buttons := {}
@@ -59,7 +59,7 @@ func _process(delta: float) -> void:
 		return
 	delay -= delta
 	if delay <= 0:
-		var result := b.execute(intent, true)
+		var result := _perform(intent, true)
 		message = "" if result.ok else result.message
 		_reset_cursor()
 
@@ -131,7 +131,7 @@ func _action(key: String) -> void:
 			elif choice == "abandon":
 				game.abandon()
 		elif overlay == "log" and key in ["up","down"]:
-			log_offset = clampi(log_offset + (1 if key == "up" else -1), 0, maxi(0,b.history.size()-10))
+			log_offset = clampi(log_offset + (1 if key == "up" else -1), 0, maxi(0,b.history.size()-8))
 		return
 	if key == "cancel" and (not pending.is_empty() or manual or not mode.is_empty()):
 		pending.clear()
@@ -171,7 +171,7 @@ func _action(key: String) -> void:
 		return
 	if not pending.is_empty():
 		if key == "accept":
-			var result := b.execute(pending)
+			var result := _perform(pending)
 			if not result.ok:
 				message = result.message
 			_reset_cursor()
@@ -242,6 +242,10 @@ func _action(key: String) -> void:
 			pending = plan
 
 
+func _perform(plan: Dictionary, enemy := false) -> Dictionary:
+	return b.execute(plan,enemy)
+
+
 func _save() -> void:
 	var result := game.save_slot(slot)
 	message = "已保存到槽位 %d" % slot if result.ok else "写入失败，原存档已保留"
@@ -252,7 +256,7 @@ func _button(key: String, x: int, y: int, w: int, label: String, primary := fals
 	buttons[key] = rect
 	var color := GOLD if primary else EDGE
 	draw_rect(rect,color.lightened(0.15) if rect.has_point(mouse) else color)
-	text(x,y+27,label,16,INK if primary else PAPER,w)
+	text(x,y+27,label,18 if w>=140 else 16,INK if primary else PAPER,w)
 
 
 func _draw() -> void:
@@ -274,6 +278,7 @@ func _draw() -> void:
 		if not b.encounter.exits.is_empty(): goal = "抵达金色区域按 F 离场    ·    已撤离 %d" % rescue.battle.escaped.size()
 		elif b.encounter.device.x >= 0:
 			goal = "阶段 %d / 3   ·   击败吞噬者" % rescue.battle.wave
+			if rescue.battle.wave < 3 and b.living(true).is_empty(): goal = "清场完成  ·  下一轮进入下一阶段"
 			if b.units.has(b.Enemies.BOSS):
 				var boss: Dictionary = b.units[b.Enemies.BOSS]
 				if b.campaign.guild.survey == "complete":
@@ -412,7 +417,10 @@ func _footer() -> void:
 				match intent.action:
 					"move": hint = "敌方意图   ·   移至 (%d, %d)" % [intent.cell.x, intent.cell.y]
 					"end": hint = "敌方意图   ·   等待"
-					"special": hint = "敌方意图   ·   %s   ·   红色高亮区域   ·   2 AP" % intent.label
+					"special":
+						var targets := PackedStringArray()
+						for hit in intent.get("hits",[]): targets.append(b.units[hit.id].label)
+						hint = "危险  ·  %s  ·  叹号格  ·  %s  ·  2 AP" % [intent.label,"、".join(targets)]
 					_: hint = "敌方意图   ·   %s %s   ·   命中率 %d%%   ·   伤害 %d" % [intent.get("label", "普攻"), b.units[intent.target].label, intent.chance, intent.damage]
 			elif not pending.is_empty():
 				match pending.action:
@@ -432,6 +440,7 @@ func _footer() -> void:
 						if pending.get("kill_required",false): hint = "退出路径经过敌人，需击败目标"
 						if pending.has("recipient"): hint = "消耗印记后治疗 " + b.units[pending.recipient].label
 						_preview_targets()
+					"attack": hint = "普攻 %s   ·   1 AP   ·   命中 %d%%   ·   伤害 %d" % [b.units[pending.target].label,pending.chance,pending.damage]
 					"move": hint = "移至 (%d, %d)    ·    1 AP" % [cursor.x,cursor.y]
 					"end": hint = "结束当前回合？剩余的 %d AP 将清零。" % b.ap
 				_button("cancel",574,633,126,"取消  Esc")
@@ -477,12 +486,12 @@ func _footer() -> void:
 				_button("end",768,656,123,"结束 Space")
 				if b.training and (id.is_empty() or id==u.id): hint = "点击技能或按 1–4 选招，选空格移动，选敌人普攻。"
 				if u.equipped.is_empty(): hint = "未装配技能，可使用普攻。"
-				if b.warning.x>=0: hint = "震荡预警！下次首领行动时攻击红色十字区域。"
+				if b.warning.x>=0: hint = "震荡预警！下次首领行动时攻击叹号标记格。"
 	text(44,643,title,16 if title.length() > 17 else 19,PAPER)
 	var tip := hint if message.is_empty() else message
 	if not b.encounter.starts.is_empty() and b.phase == "active" and not b.actor().enemy and pending.is_empty() and mode.is_empty() and not manual:
 		if tip.length() > 19: tip = tip.left(18) + "…"
-	text(48,679,tip,15,DIM if message.is_empty() else GOLD)
+	text(48,679,tip,17 if tip.length()<31 else 15,DIM if message.is_empty() else GOLD)
 
 
 func _modal() -> void:
@@ -495,7 +504,7 @@ func _modal() -> void:
 	draw_rect(Rect2(390,y,500,720-y*2),GOLD,false,1)
 	text(420,y+50,titles[overlay],23,GOLD)
 	if overlay == "log":
-		for i in mini(10,b.history.size()):
+		for i in mini(8,b.history.size()):
 			text(420,y+410-i*35,b.history[-1-i-log_offset],14,PAPER)
 		if b.history.is_empty() and not b.training:
 			text(420,y+114,"尚无行动记录",17,DIM)
@@ -515,7 +524,7 @@ func _preview_targets() -> void:
 		text(952,y,"%s   %d%%   伤害 %d  扣血 %d" % [name,hit.chance,hit.damage,hit.loss],15,PAPER if t.enemy else RED)
 		y += 29
 	for id in pending.get("splash",{}):
-		text(952,y,"击杀爆炸   %s −%d" % [b.units[id].label,pending.splash[id]],15,RED)
+		text(952,y,"击杀爆炸   %s%s −%d" % ["" if b.units[id].enemy else "误伤 ",b.units[id].label,pending.splash[id]],15,RED)
 		y += 29
 	for id in pending.heals:
 		text(952,y,"%s   +%d HP" % [b.units[id].label,pending.heals[id]],16,MINT)

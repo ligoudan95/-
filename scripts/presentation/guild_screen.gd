@@ -211,8 +211,20 @@ func _confirmation() -> void:
 	if quote.action == "withdraw" and g.next == Trip.RUINS: caption = "确认撤离？将进入坏结局并结束 Demo"
 	text(322,268,caption,24,GOLD)
 	text(322,312,quote.detail,18,PAPER)
+	if quote.action == "upgrade":
+		var plan := CharacterProgression.preview(state,quote.args.id)
+		var rates := PackedStringArray()
+		for rate in plan.rates: rates.append(str(rate)+"%")
+		text(322,347,"力 / 感 / 敏 / 智 / 意 / 体     "+"  ".join(rates),17,DIM)
+		text(322,393,"经验    %d → %d" % [plan.before.experience,plan.after.experience],18,MINT)
+		_confirm_buttons()
+		return
 	text(322,346,quote.extra,16,DIM)
 	text(322,392,"金币    %d    →    %d" % [quote.before,quote.after],18,MINT)
+	_confirm_buttons()
+
+
+func _confirm_buttons() -> void:
 	_button("cancel",322,428,195,"取消   Esc")
 	_button("accept",756,428,198,"确认   Enter",true)
 
@@ -227,7 +239,7 @@ func _hall() -> void:
 	_button("slot",720,18,108,"槽位 %d  C" % slot)
 	_button("save",837,18,128,"保存  Ctrl+S")
 	_button("load",974,18,128,"读取  Ctrl+L")
-	_button("cancel",1111,18,145,"大厅  Esc" if tab else "主界面  Esc")
+	_button("cancel",1111,18,145,"大厅  Esc" if tab else "暂停  Esc")
 	if stage == "day":
 		for i in TABS.size(): _button("tab_"+str(i),32+i*136,86,128,TABS[i],tab==i)
 	else:
@@ -304,14 +316,14 @@ func _story() -> String:
 	match stage:
 		"recruit":
 			text(62,375,"门外的两位来客",24,GOLD)
-			text(62,428,"沈弦把边境巡路线图交到柜台。白芷放下药箱，问起伤员的情况。",18,PAPER)
+			story_line(62,428,"沈弦把边境巡路线图交到柜台。白芷放下药箱，问起伤员的情况。","公会",0)
 			text(62,482,"两人申请加入公会，各自带有 50 点基础经验。",17,MINT)
 			return "接见增援"
 		"witch":
 			text(62,375,"旧地图上的河道",24,GOLD)
-			text(62,422,"绛叶掀开木箱，把当桌布的旧地图转了半圈。",18,PAPER)
-			text(62,464,"“拿反了不怕，故意把河道画反才麻烦。这张旧图留给你们，",18,PAPER)
-			text(62,500,"还有这包香草，饼得自己做。”",18,PAPER)
+			story_line(62,422,"绛叶掀开木箱，把当桌布的旧地图转了半圈。","公会",0)
+			story_line(62,464,"“拿反了不怕，故意把河道画反才麻烦。这张旧图留给你们，","绛叶",1)
+			story_line(62,500,"还有这包香草，饼得自己做。”","绛叶",2)
 			text(62,548,"香草 ×1    ·    草药饼配方",17,MINT)
 			return "收下香草与食谱"
 		_:
@@ -420,7 +432,7 @@ func _meal_tip(meal: String) -> String:
 
 func _equipment() -> String:
 	var d := draft_party
-	text(239,189,"出战 %d / 4    ·    物资 %d / 8 类" % [d.team.size(),d.supplies.size()+Trip.box_count(state)],17,DIM)
+	text(239,189,"出战 %d / 4    ·    合格 %d 人    ·    物资 %d / 8 类" % [d.team.size(),_roster().filter(func(id): return Guild.Members.unavailable(state,id)=="").size(),d.supplies.size()+Trip.box_count(state)],17,DIM)
 	_button("party",59,221,238,"加入或移除   Q")
 	_button("end",314,221,231,"设为队长   Space")
 	_button("master",59,289,238,"料理   M    " + (DATA.meals[d.meal].label if d.meal else "无"))
@@ -476,7 +488,7 @@ func _border() -> String:
 	if node in ["ruins","final"] and g.survey == "complete":
 		lines.append("测绘 · 首领第 3 轮末首次召唤。半血以下每 2 轮 3 名，否则每 3 轮 2 名。")
 	text(60,195,heading,23,GOLD)
-	for i in lines.size(): text(60,246+i*39,lines[i],17,PAPER)
+	for i in lines.size(): story_line(60,246+i*39,lines[i],"乔芽" if node=="route" and i==0 else heading,i)
 	if node == "route" or (node == "outpost" and not t.has("camp")):
 		for i in 2:
 			var option: Array = Trip.CHECKS[node][i]
@@ -504,7 +516,7 @@ func _ending() -> String:
 		lines.append("假委托从何而来，档案仍留着空白。" if rescue.q.flags.get("trap",false) else "公会封存了这次行动的记录。")
 	else:
 		lines = ["队伍停止了这次行动。遗迹的震动越过山口，", "公会记录下撤退的时刻。调查在危机扩散前没能完成。"]
-	for i in lines.size(): text(60,414+i*34,lines[i],18,PAPER)
+	for i in lines.size(): story_line(60,414+i*34,lines[i],"终章",i)
 	text(60,561,"Demo 结束    ·    第 %d 日" % state.calendar_day,16,MINT)
 	return "返回主界面"
 
@@ -515,10 +527,16 @@ func _records() -> void:
 	draw_rect(Rect2(257,94,766,532),PANEL)
 	draw_rect(Rect2(257,94,766,532),GOLD,false,1)
 	text(301,150,"战役记录   /   第 %d 日" % state.calendar_day,24,GOLD)
+	var lines := _clues()
+	for i in lines.size(): text(302,189+i*31,lines[i],17,PAPER)
+	_button("cancel",780,560,202,"关闭   Esc",true)
+
+
+func _clues() -> Array:
 	var lines := []
 	if rescue.q.flags.get("trap",false): lines.append("两组证词相互印证，低级讨伐委托是陷阱。")
 	if rescue.q.flags.get("rescued",false): lines.append("仪式遗址的失踪者已经获救。")
-	lines.append("绛叶指出，旧图上的河道被人故意画反。")
+	if g.get("witch",false): lines.append("绛叶指出，旧图上的河道被人故意画反。")
 	for story in Trip.ARCHIVES:
 		if Trip.ARCHIVES[story] not in state.permanent_clue_ids: continue
 		var first: bool = story == "story.rescue_archive"
@@ -527,6 +545,7 @@ func _records() -> void:
 			result += " · 反向刻痕指向古代设施。" if first else " · 密封匣可启动遗迹装置。"
 		else: result += " · 已收录，尚未核对。"
 		lines.append(result)
+	if Trip.RELIC not in state.quest_states: return lines
 	var relic: Dictionary = state.quest_states[Trip.RELIC]
 	if relic.status == "success": lines.append("委托二完成，密封匣已登记交接。")
 	elif relic.status != "active": lines.append("委托二结束，未带回密封匣。")
@@ -534,5 +553,4 @@ func _records() -> void:
 		var map: EncounterDefinition = Trip.MAPS[node]
 		if map.encounter_id + ".victory" in state.applied_settlement_ids:
 			lines.append("%s · 参战成员各获 %d 经验" % [map.title,map.experience])
-	for i in lines.size(): text(302,189+i*31,lines[i],17,PAPER)
-	_button("cancel",780,560,202,"关闭   Esc",true)
+	return lines

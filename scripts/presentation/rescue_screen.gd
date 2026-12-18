@@ -224,6 +224,10 @@ func _dialog(title: String, detail: String, cancelable: bool) -> void:
 	_button("accept",684,395,200,"确认  Enter",true)
 
 
+func story_line(x: int, y: int, line: String, _speaker: String, _index: int) -> void:
+	text(x,y,line,18,PAPER)
+
+
 func _map() -> void:
 	buttons.clear()
 	var rng := RandomNumberGenerator.new()
@@ -234,11 +238,11 @@ func _map() -> void:
 	draw_rect(Rect2(0,0,1280,76),INK)
 	diamond(Vector2(47,38),GOLD,0.55,2)
 	text(87,48,"失联小队搜救",26,PAPER)
-	text(297,46,"委托一    /    第 1 日     ·     %d 金币" % rescue.state.gold,17,GOLD)
+	text(273,46,"委托一  /  第 1 日   ·   %d 金币" % rescue.state.gold,17,GOLD)
 	_button("slot",720,18,108,"槽位 %d  C" % slot)
 	_button("save",837,18,128,"保存  Ctrl+S")
 	_button("load",974,18,128,"读取  Ctrl+L")
-	_button("cancel",1111,18,145,"主界面  Esc")
+	_button("cancel",1111,18,145,"暂停  Esc")
 	var last := Vector2.ZERO
 	for i in q.route.size():
 		var pos := Vector2(99+i*134,145 + 13*cos(i*1.6))
@@ -262,7 +266,7 @@ func _map() -> void:
 	if node == "guild":
 		lines = ["全体按伤病上限恢复。休息后处理必要剧情，再开放经营。", "带回根茎 ×%d    损失根茎 ×%d" % [rescue.state.inventory.get("item.root",0),q.lost]]
 		if not rescue.state.permanent_clue_ids.is_empty(): lines.append("档案已收录仪式残符，尚待核对。")
-	for i in lines.size(): text(65,318+i*31,lines[i],18,PAPER)
+	for i in lines.size(): story_line(65,318+i*31,lines[i],NAMES[node],i)
 	var action := "查看部署"
 	if node in Rescue.Definition.events:
 		var plan := rescue.preview_event(node,_choices()[choice],method)

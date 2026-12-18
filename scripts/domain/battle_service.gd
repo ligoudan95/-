@@ -383,7 +383,7 @@ func execute(plan: Dictionary, enemy_turn: bool = false) -> Dictionary:
 	revision += 1
 	checked.event_id = "%s.%d" % [encounter.encounter_id, revision]
 	history.append(text)
-	if history.size() > 100:
+	if not expedition and not training and history.size() > 100:
 		history.pop_front()
 	_after_action(checked)
 	if _objective_met():

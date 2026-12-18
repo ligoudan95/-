@@ -1,0 +1,432 @@
+extends "res://scripts/presentation/guild_screen.gd"
+
+const Settings = preload("res://scripts/infrastructure/player_settings.gd")
+const Notes = preload("res://scripts/application/field_notes.gd")
+const HOME := {"quest":"新游戏    N", "resume":"继续游戏    O", "settings":"设置", "train":"技能演练    T", "single":"林道单场", "quit":"退出游戏"}
+const PAUSE := {"back":"继续游戏    P", "save":"保存", "load":"读取", "settings":"设置", "home":"返回标题", "quit":"退出游戏"}
+const PAGES := {"new":"选择新战役的手动槽", "load":"读取战役", "save":"保存战役", "settings":"设置", "pause":"暂停", "journal":"旅途记录", "guide":"冒险手册"}
+var settings: Settings
+var sound := preload("res://scripts/presentation/soundscape.gd").new()
+var page := "home"
+var focus := 0
+var stack := []
+var notice := ""
+var operation := ""
+var summaries := {}
+var chapter := ""
+var log_tab := 0
+var scene_time := 0.0
+var display_preview := false
+var settings_path := "user://settings.json"
+var standalone := false
+var auto_exists := false
+var pending_slot := 0
+
+
+func _ready() -> void:
+	super()
+	add_child(sound)
+	settings = Settings.new(settings_path)
+	get_window().min_size = Vector2i(960,540)
+	sound.preview(settings.saved,FileAccess.file_exists(settings_path))
+	if settings.damaged: notice = "设置文件损坏，已恢复默认值并保留原文件。"
+	get_tree().auto_accept_quit = false
+	_music()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
+		if page == "settings": _back()
+		if page == "confirm" and operation == "quit": return
+		if rescue or standalone: _confirm_menu("quit")
+		else: _quit_game()
+
+
+func _music() -> void:
+	if (rescue and rescue.battle) or standalone:
+		sound.score("ritual" if b.encounter.boss_id != "" or b.encounter.device.x >= 0 else "battle")
+	elif rescue and stage in ["rescue","away"]: sound.score("trail")
+	else: sound.score("guild")
+
+
+func _open(id: String, index := 0) -> void:
+	stack.append([page,focus])
+	page = id
+	focus = index
+	notice = ""
+	buttons.clear()
+	queue_redraw()
+
+
+func _back() -> void:
+	if page == "settings":
+		settings.revert()
+		sound.preview(settings.saved,display_preview)
+		display_preview = false
+	var previous: Array = stack.pop_back() if stack else ["",0]
+	page = previous[0]
+	focus = previous[1]
+	notice = ""
+	buttons.clear()
+	queue_redraw()
+
+
+func _resume() -> void:
+	page = ""
+	stack.clear()
+	buttons.clear()
+	notice = ""
+	focus = 0
+	queue_redraw()
+
+
+func _home() -> void:
+	_resume()
+	_reset_guild()
+	standalone = false
+	rescue = null
+	game = BattleSession.new()
+	prompt = ""
+	overlay = ""
+	review = -1
+	motion.clear()
+	_reset_cursor()
+	page = "home"
+	_music()
+
+
+func _confirm_menu(id: String) -> void:
+	operation = id
+	_open("confirm")
+
+
+func _unsafe_reason() -> String:
+	if not rescue: return "演练与单场请使用棋盘上方的独立存档。"
+	if rescue.battle and rescue.battle.needs_explanation(): return "请先阅读当前技能说明。"
+	if motion: return "请先继续游戏，等待动画结束或按 Z 跳过。"
+	if pending or manual or mode != "" or quote or prompt != "": return "请先完成确认或按 Esc 取消预览。"
+	if rescue.battle and b.phase == "active" and b.actor().enemy: return "请先等待敌方行动完成。"
+	return ""
+
+
+func _slots(id: String) -> void:
+	if page == "pause":
+		notice = _unsafe_reason()
+		if notice: return
+	summaries.clear()
+	auto_exists = id == "new" and Rescue.new(save_root).load_slot(0).get("error_code","") != "save_not_found"
+	var any := false
+	for i in range(0 if id == "load" else 1,4):
+		var copy := Rescue.new(save_root)
+		var result := copy.load_slot(i)
+		if result.ok:
+			any = true
+			var place := copy.current_node()
+			var label: String = NAMES.get(place,{"border":"边境入口","route":"携匣返程"}.get(place,"公会"))
+			if place in Trip.MAPS: label = Trip.MAPS[place].title
+			if place == "guild": label = {"day":"公会大厅","witch":"绛叶的小店","recruit":"来访者","ending":"战役终章"}.get(Guild.phase(copy.state),label)
+			summaries[i] = "第 %d 日   /   %s%s%s" % [copy.state.calendar_day,label," · 战斗" if copy.battle else ""," · 备份" if result.recovered else ""]
+		else: summaries[i] = "空槽" if result.get("error_code") == "save_not_found" else "损坏或版本不兼容"
+	_open(id,0 if id == "load" else slot-1)
+	if id == "load" and not any: notice = "暂无可读取的进度。按 N 新建战役。"
+
+
+func _commit_menu(id: String) -> void:
+	match id:
+		"home": _home()
+		"quit": _quit_game()
+		"new":
+			var candidate := Rescue.new(save_root)
+			candidate.notes.sync(candidate)
+			if not candidate.save_slot(pending_slot).ok:
+				notice = "无法建立战役，请检查存储空间后重试。"
+				return
+			slot = pending_slot
+			rescue = candidate
+			_resume()
+			_reset_guild()
+			_changed()
+		"load":
+			var previous := rescue
+			_load_rescue(pending_slot)
+			if previous == rescue:
+				notice = message
+				return
+			if pending_slot: slot = pending_slot
+			_resume()
+			_sync()
+		"save":
+			if not rescue.save_slot(pending_slot).ok:
+				notice = "写入失败，原档已保留。"
+				return
+			slot = pending_slot
+			_resume()
+			message = "已保存到槽位 %d" % slot
+			sound.cue("save")
+
+
+func _menu_action(key: String) -> void:
+	if key in ["up","down","left","right"]: sound.cue("nav")
+	elif key == "cancel": sound.cue("cancel")
+	else: sound.cue("accept")
+	if key == "cancel" and page == "tutorial" and chapter == "settle": rescue.notes.complete(chapter)
+	if key == "cancel" or (page == "pause" and key == "pause"):
+		if page != "home": _back()
+		return
+	if page == "confirm":
+		if key == "accept": _commit_menu(operation)
+		return
+	if page == "settings":
+		_settings_action(key)
+		return
+	if page in ["guide","tutorial","journal"]:
+		_read_action(key)
+		return
+	if page == "pause" and rescue and key in ["guide","log"]:
+		_open_reader(key)
+		return
+	if page == "load" and key == "quest" and not rescue:
+		_back()
+		_slots("new")
+		return
+	var items := HOME.keys() if page == "home" else PAUSE.keys() if page == "pause" else summaries.keys()
+	if key in ["up","down"]:
+		focus = posmod(focus + (1 if key == "down" else -1),items.size())
+		return
+	if key.begins_with("file_"):
+		focus = int(key.right(1))
+		key = "accept"
+	if key in items: focus = items.find(key)
+	elif key != "accept": return
+	if page in ["save","load","new"]:
+		var index: int = items[focus]
+		pending_slot = index
+		if page == "load" and summaries[index] in ["空槽","损坏或版本不兼容"]:
+			notice = "该槽无法读取，请选择其他进度。" if rescue else "该槽无法读取，请选择其他进度或按 N 新建。"
+		elif (page == "new" and auto_exists) or (page == "load" and rescue) or (page != "load" and summaries[index] != "空槽"):
+			_confirm_menu(page)
+		else: _commit_menu(page)
+		return
+	match items[focus]:
+		"quest": _slots("new")
+		"resume","load": _slots("load")
+		"save": _slots("save")
+		"back": _back()
+		"settings": _open("settings")
+		"home","quit": _confirm_menu(items[focus])
+		"single","train":
+			var training: bool = items[focus] == "train"
+			_resume()
+			standalone = true
+			if training: _open_training()
+			_music()
+
+
+func _settings_action(key: String) -> void:
+	if key == "accept":
+		if settings.apply():
+			display_preview = false
+			_back()
+			notice = "设置已保存"
+		else:
+			sound.preview(settings.saved,display_preview)
+			notice = "设置未保存，已恢复上次配置。请检查存储空间。"
+		return
+	if key in ["up","down"]: focus = posmod(focus+(1 if key=="down" else -1),8)
+	if key.begins_with("adjust_"):
+		focus = int(key.right(1))
+		key = "left" if key.begins_with("adjust_l") else "right"
+	if key in ["left","right"]:
+		var field: String = Settings.OPTIONS.keys()[focus]
+		settings.adjust(field,1 if key == "right" else -1)
+		var display := field in ["size","mode"]
+		display_preview = display_preview or display
+		sound.preview(settings.edit,display)
+		sound.cue("nav")
+		notice = "全屏使用桌面分辨率。" if settings.edit.mode else ""
+
+
+func _log_lines() -> Array:
+	if log_tab == 0 and rescue.battle: return b.history
+	if log_tab == 1: return rescue.notes.lines
+	if log_tab == 3: return _clues()
+	var reports := []
+	for node in rescue.q.route:
+		for line in rescue.q.reports.get(node,[]): reports.append(NAMES[node]+"  ·  "+line)
+	for entry in g.get("history",[]):
+		if entry.get("result",""): reports.append("第 %d 日  ·  %s" % [entry.day,entry.result])
+	return reports
+
+
+func _read_action(key: String) -> void:
+	if key in ["accept","guide","log"]:
+		if page == "tutorial" and chapter == "settle": rescue.notes.complete(chapter)
+		_back()
+	elif page == "guide" and key in MOVES:
+		focus = posmod(focus+(1 if key in ["down","right"] else -1),rescue.notes.seen.size())
+		chapter = rescue.notes.seen[focus]
+	elif page == "journal":
+		if key in ["left","right"]:
+			log_tab = posmod(log_tab+(1 if key=="right" else -1),4)
+			if log_tab == 0 and not rescue.battle: log_tab = 1 if key == "right" else 3
+			log_offset = 0
+		elif key in ["up","down"]:
+			log_offset = clampi(log_offset+(1 if key=="up" else -1),0,maxi(0,_log_lines().size()-8))
+
+
+func story_line(x: int, y: int, line: String, speaker: String, index: int) -> void:
+	var id := "%s.%s.%d.%s" % [stage,rescue.current_node(),index,line.sha256_text().left(8)]
+	var speed: int = [18,45,0][settings.saved.text]
+	var length := line.length()
+	if id not in rescue.notes.played and speed:
+		length = maxi(0,int(scene_time*speed)-index*20)
+	text(x,y,line.left(length),18,PAPER)
+	if length >= line.length() and not page and not prompt and not quote and review < 0:
+		rescue.notes.dialogue(id,speaker,line.trim_prefix(speaker+" · "))
+
+
+func _sync() -> void:
+	_music()
+	if not rescue or page != "" or not quote.is_empty() or prompt: return
+	var topic := rescue.notes.sync(rescue)
+	if topic:
+		chapter = topic
+		_open("tutorial")
+
+
+func _auto_save() -> void:
+	scene_time = 0
+	motion.clear()
+	_sync()
+	super()
+
+
+func _load_rescue(index: int) -> void:
+	var previous := rescue
+	super(index)
+	if previous == rescue: return
+	scene_time = 0
+	motion.clear()
+	_sync()
+
+
+func _submit() -> void:
+	var action: String = quote.action
+	var previous := state
+	super()
+	if state != previous:
+		sound.cue(action if action in ["buy","rest","upgrade","depart"] else "potion" if action == "drink" else "accept")
+
+
+func _process(delta: float) -> void:
+	if page: return
+	if motion:
+		motion.t += delta/motion.duration
+		if motion.t >= 1: motion.clear()
+		queue_redraw()
+		return
+	if rescue and not rescue.battle and scene_time < 8 and not quote and not prompt:
+		scene_time += delta
+		queue_redraw()
+	if not _board_blocked() and b.phase == "active" and b.actor().enemy:
+		super(delta)
+		_sync()
+
+
+func _perform(plan: Dictionary, enemy := false) -> Dictionary:
+	var u := b.actor()
+	var origin: Vector2i = u.pos
+	var result := super(plan,enemy)
+	if not result.ok: return result
+	if rescue and not enemy: rescue.notes.action(result.action,rescue.current_node()=="opening")
+	if b.phase != "active":
+		sound.cue(b.phase)
+		return result
+	var id: String = result.action
+	if id in ["special","pin"]: id = "alert"
+	sound.cue(id if id in ["aid","move","attack","potion","skill","device","end","alert"] else "accept")
+	if settings.saved.animation != 2 and id in ["move","attack","skill","alert","aid","potion","device"]:
+		var duration := 0.5 if id == "move" else 0.75
+		motion = {"actor":u.id,"origin":origin,"cell":plan.cell,"route":plan.get("route",[]),
+			"t":0.0,"duration":duration/(settings.saved.animation+1),"kind":id,"reduce":settings.saved.reduce}
+	return result
+
+
+func _board_blocked() -> bool:
+	return page != "" or not motion.is_empty() or super()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		var up: bool = event.button_index == MOUSE_BUTTON_WHEEL_UP
+		if page == "journal": _action("up" if up else "down")
+		elif not _board_blocked():
+			zoom = clampf(zoom+(0.05 if up else -0.05),0.75,1.0)
+			queue_redraw()
+		return
+	super(event)
+
+
+func _action(key: String) -> void:
+	queue_redraw()
+	if page:
+		_menu_action(key)
+		return
+	var modal := prompt != "" or not quote.is_empty() or review >= 0 or show_records or overlay != ""
+	var nested := modal or manual or mode != "" or not pending.is_empty() or tab != 0 or (rescue and rescue.battle and b.phase == "deployment")
+	if key == "pause" or (key == "cancel" and not nested):
+		_open("pause")
+		return
+	if rescue and (key == "guide" or (not modal and key == "log")):
+		_open_reader(key)
+		return
+	if motion:
+		if key in ["skip_fx","accept","end"]: motion.clear()
+		elif key in ["save","load"]: message = _unsafe_reason()
+		return
+	if not modal and rescue and key == "next" and not rescue.battle and stage=="day" and tab==8:
+		key = "down"
+	if not modal and rescue and key in ["party","next"]:
+		if rescue.battle and pending.is_empty() and b.phase == "active" and not b.actor().enemy:
+			var allies := b.living(false).map(func(u): return u.pos)
+			if allies: cursor = allies[posmod(allies.find(cursor)+(1 if key=="next" else -1),allies.size())]
+			return
+		if not rescue.battle and (stage in ["rescue","away"] or (stage=="day" and tab in [1,2,7])):
+			key = "down" if key == "next" else "up"
+	if rescue and not rescue.battle and not modal and key in ["skip_fx","end"] and stage != "day":
+		scene_time = 8
+		return
+	if not modal and rescue and not rescue.battle and stage == "ending" and key == "accept":
+		_home()
+		return
+	if standalone and key in ["quest","resume"] and not modal and b.phase == "deployment":
+		_home()
+		_menu_action(key)
+		return
+	if key in ["accept","cancel","save","load"]: sound.cue(key if key != "load" else "page")
+	var training := overlay == "training"
+	var old_message := message
+	super(key)
+	if message and message != old_message and not message.begins_with("已"): sound.cue("error")
+	if training and key == "cancel" and overlay == "" and b.phase == "deployment": _home()
+	_sync()
+
+
+func _open_reader(key: String) -> void:
+	if key == "guide":
+		if rescue.notes.seen.is_empty(): rescue.notes.discover("save")
+		chapter = rescue.notes.seen.back()
+		_open("guide",rescue.notes.seen.size()-1)
+	else:
+		log_tab = 0 if rescue.battle else 3 if stage in ["away","ending"] else 2
+		log_offset = 0
+		_open("journal")
+
+
+func _quit_game() -> void:
+	set_process(false)
+	set_process_input(false)
+	sound.music.stop()
+	sound.effects.stop()
+	await get_tree().create_timer(0.15).timeout
+	get_tree().quit()

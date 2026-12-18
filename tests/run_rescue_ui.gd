@@ -3,6 +3,7 @@ extends SceneTree
 const Route = preload("res://tests/rescue_route.gd")
 var screen
 var elapsed := 0
+var keyboard := OS.get_cmdline_user_args().has("--keyboard")
 
 
 func _initialize() -> void:
@@ -32,6 +33,7 @@ func _click(pos: Vector2) -> void:
 
 
 func _frame(label: String) -> void:
+	if screen.rescue and not screen.rescue.battle and not screen.page: screen._process(8)
 	await process_frame
 	if DisplayServer.get_name() == "headless":
 		screen.queue_redraw()
@@ -42,15 +44,32 @@ func _frame(label: String) -> void:
 		root.get_texture().get_image().save_png("user://p4_" + label + ".png")
 
 
+func _dismiss() -> void:
+	if screen.page == "tutorial": _key(KEY_ENTER)
+	if screen.motion: _key(KEY_ENTER)
+
+
+func _target(cell: Vector2i) -> void:
+	if not keyboard:
+		_click(screen.center(cell))
+		return
+	var d: Vector2i = cell-screen.cursor
+	for i in absi(d.x): _key(KEY_RIGHT if d.x>0 else KEY_LEFT)
+	for i in absi(d.y): _key(KEY_DOWN if d.y>0 else KEY_UP)
+	_key(KEY_ENTER)
+
+
 func _combat() -> bool:
 	_key(KEY_ENTER)
 	_key(KEY_ENTER)
 	var node: String = screen.rescue.current_node()
 	await _frame(node + "_battle")
+	_dismiss()
 	if node == "opening":
 		_key(KEY_L,true)
 		await _frame("load_prompt")
-		_click(screen.center(Vector2i(5,5)))
+		if keyboard: _key(KEY_RIGHT)
+		else: _click(screen.center(Vector2i(5,5)))
 		if screen.prompt != "load": return false
 		_key(KEY_ESCAPE)
 		_key(KEY_C)
@@ -60,6 +79,7 @@ func _combat() -> bool:
 		if not screen.message.contains("读取"): return false
 		await process_frame
 	for i in 350:
+		_dismiss()
 		var b = screen.rescue.battle
 		if not b: return true
 		if b.phase != "active": return false
@@ -70,7 +90,7 @@ func _combat() -> bool:
 			if plan.action == "skill": _key(KEY_1)
 			if plan.action == "aid": _key(KEY_H)
 			if plan.action == "end": _key(KEY_SPACE)
-			else: _click(screen.center(plan.cell))
+			else: _target(plan.cell)
 			if screen.pending.get("action") != plan.action:
 				print("Unexpected preview ",plan,screen.message,screen.pending)
 				return false
@@ -82,12 +102,16 @@ func _combat() -> bool:
 func _play() -> void:
 	screen = load("res://scenes/forest_opening.tscn").instantiate()
 	screen.save_root = "user://p4_screen_tests/" + str(Time.get_ticks_usec())
+	screen.settings_path = screen.save_root + "/settings.json"
 	root.add_child(screen)
 	screen.set_process(false)
 	await _frame("home")
-	_click(screen.buttons.quest.get_center())
+	if keyboard: _key(KEY_N)
+	else: _click(screen.buttons.quest.get_center())
+	_key(KEY_ENTER)
 	screen.rescue.state.campaign_id = "test.p4.0"
 	await _frame("overview")
+	_key(KEY_C)
 	_key(KEY_A)
 	_key(KEY_ESCAPE)
 	_key(KEY_S,true)
@@ -108,8 +132,12 @@ func _play() -> void:
 			await _frame("review")
 			_key(KEY_ESCAPE)
 			await process_frame
-			_click(screen.buttons.member1.get_center())
-			_click(screen.buttons.slot_2.get_center())
+			if keyboard:
+				_key(KEY_DOWN)
+				_key(KEY_2)
+			else:
+				_click(screen.buttons.member1.get_center())
+				_click(screen.buttons.slot_2.get_center())
 			_key(KEY_ENTER)
 			await _frame("valley")
 			_key(KEY_ENTER)
@@ -123,8 +151,14 @@ func _play() -> void:
 			_key(KEY_ESCAPE)
 			_key(KEY_ENTER)
 			await _frame("guild")
+			_dismiss()
 	_key(KEY_ESCAPE)
+	_key(KEY_UP)
+	_key(KEY_UP)
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
 	_key(KEY_O)
+	_key(KEY_ENTER)
 	var ok: bool = screen.rescue.q.node == "guild" and screen.rescue.state.gold == 155
 	print("UI reload ",ok)
 	if ok:
@@ -132,6 +166,7 @@ func _play() -> void:
 		_key(KEY_ENTER)
 		ok = screen.stage=="witch"
 		_key(KEY_ENTER)
+		_dismiss()
 		await _frame("success_day")
 		_key(KEY_TAB)
 		await _frame("day_review")
@@ -153,11 +188,13 @@ func _play() -> void:
 		ok = await _campaign()
 		print("UI campaign endings ",ok)
 	if ok:
-		_key(KEY_ESCAPE)
+		_key(KEY_ENTER)
 		_key(KEY_N)
+		_key(KEY_ENTER)
 		_key(KEY_ENTER)
 		_key(KEY_A)
 		_key(KEY_ENTER)
+		_dismiss()
 		ok = screen.rescue.q.status == "withdrawn" and screen.rescue.state.member_states.size() == 3
 		_key(KEY_ENTER)
 		await _frame("rest")
@@ -175,13 +212,16 @@ func _play() -> void:
 		await _frame("hall")
 		ok = ok and await _guild()
 	print("UI guild ",ok)
+	screen.queue_free()
+	await create_timer(0.18).timeout
 	quit(0 if ok else 1)
 
 
 func _guild() -> bool:
 	if screen.stage != "day": return false
 	for i in range(1,9):
-		_click(screen.buttons["tab_"+str(i)].get_center())
+		if keyboard: _key(KEY_RIGHT)
+		else: _click(screen.buttons["tab_"+str(i)].get_center())
 		await _frame("tab_"+str(i))
 		if screen.tab != i: return false
 		match i:
@@ -301,7 +341,7 @@ func _campaign() -> bool:
 		if node == "final":
 			_key(KEY_TAB)
 			await _frame("campaign_records")
-			if not screen.show_records: return false
+			if screen.page != "journal": return false
 			_key(KEY_ESCAPE)
 		if not await _combat():
 			print("UI failed at ",node)

@@ -21,15 +21,24 @@ var mode := ""
 var skill_key := ""
 var secondary := {}
 var intent := {}
+var motion := {}
+var drawing_grid := false
+var zoom := 1.0
+const PIVOT := Vector2(466,360)
 var font := SystemFont.new()
 
 
 func center(cell: Vector2i) -> Vector2:
+	if drawing_grid: return project_cell(cell)
+	return PIVOT + (project_cell(cell) - PIVOT) * zoom
+
+
+func project_cell(cell: Vector2i) -> Vector2:
 	return ORIGIN + Vector2((cell.x - cell.y) * 40, -(cell.x + cell.y) * 20)
 
 
 func cell_at(p: Vector2) -> Vector2i:
-	var d := p - ORIGIN
+	var d := (p-PIVOT)/zoom + PIVOT - ORIGIN
 	return Vector2i(roundi(d.x / 80 - d.y / 40), roundi(-d.y / 40 - d.x / 80))
 
 
@@ -79,8 +88,12 @@ func _forest(rng: RandomNumberGenerator) -> void:
 		draw_circle(p,rng.randf_range(0.6,1.7),Color("cae89c88"))
 
 
+func _grid_transform(point := Vector2.ZERO, facing := 1) -> void:
+	draw_set_transform(PIVOT + (point-PIVOT)*zoom,0,Vector2(facing*zoom,zoom))
+
+
 func _stone(p: Vector2) -> void:
-	draw_set_transform(p)
+	_grid_transform(p)
 	poly([-38,0,0,19,0,-10,-38,-29],Color("536267"))
 	poly([0,19,38,0,38,-29,0,-10],Color("344449"))
 	for y in [-20,-10]:
@@ -88,11 +101,22 @@ func _stone(p: Vector2) -> void:
 	diamond(Vector2(0,-29),Color("94a399"),0.95)
 	diamond(Vector2(0,-29),Color("b6c0a6"),0.88,1.2)
 	poly([-33,-29,-4,-43,14,-37,-5,-36,-11,-30],Color("728558"))
-	draw_set_transform(Vector2.ZERO)
+	_grid_transform()
 
 
 func _piece(u: Dictionary) -> void:
 	var p := center(u.pos)
+	if motion:
+		var t: float = motion.t
+		if u.id == motion.actor:
+			if motion.route:
+				var path: Array = [motion.origin]+motion.route
+				var f := t*(path.size()-1)
+				p = center(path[floori(f)]).lerp(center(path[ceili(f)]),f-floor(f))
+				p.y -= 4*absf(sin(f*PI))
+			else: p += p.direction_to(center(motion.cell))*sin(t*PI)*13
+		elif u.pos == motion.cell and motion.kind in ["attack","skill","alert"] and not motion.reduce:
+			p.x += 4*sin(t*TAU*3)
 	var accent := RED if u.enemy else MINT
 	if u.hp <= 0:
 		diamond(p, Color("782e33"), 0.9)
@@ -102,7 +126,7 @@ func _piece(u: Dictionary) -> void:
 	var colors := {"char.guard":"5288bd","char.mage":"9776bd","char.rogue":"269789","char.priest":"dbc993","char.ranger":"69a55b",
 		"enemy.slinger":"d58541","enemy.shaman":"926299","enemy.thornback":"846957","enemy.screech_bat":"694276","enemy.ruin_devourer":"862838"}
 	var color := Color(colors.get(u.template,"b95345"))
-	draw_set_transform(p,0,Vector2(u.facing,1))
+	_grid_transform(p,u.facing)
 	diamond(Vector2.ZERO, INK,0.64)
 	diamond(Vector2.ZERO, GOLD if active else accent,0.62,2)
 	for x in [-6,6]:
@@ -153,7 +177,7 @@ func _piece(u: Dictionary) -> void:
 	if u.role == "战士":
 		poly([-21,-22,-5,-22,-5,-10,-13,-4,-21,-10],GOLD)
 		poly([-19,-20,-7,-20,-7,-12,-13,-7,-19,-12],color)
-	draw_set_transform(Vector2.ZERO)
+	_grid_transform()
 	draw_rect(Rect2(p.x-20,p.y+8,40,6),INK)
 	draw_rect(Rect2(p.x-18,p.y+10,36.0*u.hp/u.max_hp,2.5),accent)
 	if b.training or u.id == b.encounter.target_id:
@@ -162,12 +186,21 @@ func _piece(u: Dictionary) -> void:
 		draw_colored_polygon(PackedVector2Array([p+Vector2(-7,-68),p+Vector2(7,-68),p+Vector2(0,-60)]),GOLD)
 
 
+func _badge(cell: Vector2i, caption: String, color: Color) -> void:
+	var p := center(cell) + Vector2(21,-7)
+	draw_circle(p,12,INK)
+	draw_arc(p,11,0,TAU,20,color,2,true)
+	text(p.x-12,p.y+6,caption,16,color,24)
+
+
 func draw_board() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 139
 	_forest(rng)
+	drawing_grid = true
+	_grid_transform()
 	var playable: bool = b.phase == "active" and not b.actor().enemy
-	var options := b.reachable(points) if playable and mode.is_empty() else {}
+	var options := b.reachable(points) if playable and (mode.is_empty() or skill_key=="char.rogue.1") else {}
 	var rows := []
 	for i in 120:
 		var cell := Vector2i(i % 12, floori(i/12.0))
@@ -185,9 +218,10 @@ func draw_board() -> void:
 			var dot := p + Vector2(rng.randf_range(-19,19),rng.randf_range(-8,8))
 			draw_line(dot,dot+Vector2(3,0 if trail else -3),Color("efe49a50"),1.7)
 		diamond(p,Color("233931b0"),1,1.3)
-		if options.has(cell):
+		if mode.is_empty() and options.has(cell):
 			diamond(p,Color("39ccbe66"),0.98)
 			diamond(p,Color("87f6dcaa"),0.9,1.4)
+			draw_circle(p,3,MINT)
 	for cell in b.encounter.exits:
 		diamond(center(cell),GOLD,0.9,3)
 		text(center(cell).x-30,center(cell).y+5,"撤离",15,GOLD,60)
@@ -226,7 +260,7 @@ func draw_board() -> void:
 			route = pending.exit_path
 		elif pending.has("route"):
 			route = pending.route
-		elif options.has(cursor):
+		elif mode.is_empty() and options.has(cursor):
 			route = b.move_route(points + [cursor])
 		var prev := center(b.actor().pos)
 		for step in route:
@@ -254,3 +288,31 @@ func draw_board() -> void:
 			_stone(center(cell))
 		elif occupied.has(cell):
 			_piece(b.units[occupied[cell]])
+
+	var danger: Array = intent.get("area",[]).duplicate()
+	if b.warning.x >= 0: danger.append_array(b.Enemies.cross(b,b.warning))
+	for pos in b.mud.get("area",[]): _badge(pos,"泥",GOLD)
+	if intent.has("target") and not intent.has("area"): danger.append(intent.cell)
+	for cell in danger: _badge(cell,"!",RED)
+	if playable:
+		if b.actor().id == "char.rogue" and mode in ["","skill"] and pending.is_empty() and skill_key in ["","char.rogue.1"]:
+			for target in b.living(true):
+				var side: int = -target.facing
+				for delta in [Vector2i(side,0),Vector2i(0,-side),Vector2i(side,-side)]:
+					var at: Vector2i = target.pos + delta
+					if (at == b.actor().pos or options.has(at)) and b.grid.visible(at,target.pos): _badge(at,"背",GOLD)
+		for hit in pending.get("hits",[]):
+			var unit: Dictionary = b.units[hit.id]
+			_badge(unit.pos,"敌" if unit.enemy else "误",RED)
+		for id in pending.get("splash",{}):
+			_badge(b.units[id].pos,"爆" if b.units[id].enemy else "误",RED)
+		diamond(center(cursor),Color.WHITE,0.81,2)
+	if motion and motion.kind != "move":
+		var target := center(motion.cell)-Vector2(0,19)
+		if motion.reduce: diamond(center(motion.cell),GOLD,0.98,3)
+		else:
+			var r: float = motion.t*33
+			draw_arc(target,r+4,0,TAU,32,Color(GOLD,1-motion.t),3,true)
+			draw_line(target-Vector2(r,-r),target+Vector2(r,-r),Color.WHITE,3,true)
+	drawing_grid = false
+	draw_set_transform(Vector2.ZERO)
