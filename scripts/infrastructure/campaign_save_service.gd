@@ -61,19 +61,28 @@ func save_campaign(state: CampaignState, slot_id: int, validate_payload: Callabl
 	return {"ok": true, "slot_id": slot_id, "path": path, "campaign_id": state.campaign_id}
 
 
-func load_campaign(slot_id: int, validate_payload: Callable = Callable()) -> Dictionary:
-	var primary_path := get_slot_path(slot_id)
-	if primary_path.is_empty():
-		return _failure("invalid_slot", "Save slot must be between 1 and %d." % SLOT_COUNT)
-	var candidates := [
+func _slot_candidates(primary_path: String) -> Array[String]:
+	return [
 		primary_path,
 		primary_path + ".tmp",
 		primary_path + ".previous",
 		_backup_path(primary_path, 1),
 		_backup_path(primary_path, 2),
 	]
+
+
+# 覆盖确认与读取使用相同的候选文件，保护中断写入后仅存的恢复点。
+func has_slot_files(slot_id: int) -> bool:
+	var primary_path := get_slot_path(slot_id)
+	return not primary_path.is_empty() and _slot_candidates(primary_path).any(FileAccess.file_exists)
+
+
+func load_campaign(slot_id: int, validate_payload: Callable = Callable()) -> Dictionary:
+	var primary_path := get_slot_path(slot_id)
+	if primary_path.is_empty():
+		return _failure("invalid_slot", "Save slot must be between 1 and %d." % SLOT_COUNT)
 	var last_error := _failure("save_not_found", "No save exists in slot %d." % slot_id)
-	for candidate in candidates:
+	for candidate in _slot_candidates(primary_path):
 		if not FileAccess.file_exists(candidate):
 			continue
 		var decoded := _decode_candidate(candidate, validate_payload)

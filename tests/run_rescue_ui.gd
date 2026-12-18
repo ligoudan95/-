@@ -221,7 +221,14 @@ func _guild() -> bool:
 	if screen.stage != "day": return false
 	for i in range(1,9):
 		if keyboard: _key(KEY_RIGHT)
-		else: _click(screen.buttons["tab_"+str(i)].get_center())
+		else:
+			# 提交交易后的第一个 process_frame 早于重绘，等待新的页签点击区域。
+			await _frame("before_tab_"+str(i))
+			var button := "tab_"+str(i)
+			if not screen.buttons.has(button):
+				print("Missing guild tab ",button," stage=",screen.stage," page=",screen.page)
+				return false
+			_click(screen.buttons[button].get_center())
 		await _frame("tab_"+str(i))
 		if screen.tab != i: return false
 		match i:

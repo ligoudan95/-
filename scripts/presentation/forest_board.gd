@@ -115,7 +115,7 @@ func _piece(u: Dictionary) -> void:
 				p = center(path[floori(f)]).lerp(center(path[ceili(f)]),f-floor(f))
 				p.y -= 4*absf(sin(f*PI))
 			else: p += p.direction_to(center(motion.cell))*sin(t*PI)*13
-		elif u.pos == motion.cell and motion.kind in ["attack","skill","alert"] and not motion.reduce:
+		elif u.id in motion.struck and not motion.reduce:
 			p.x += 4*sin(t*TAU*3)
 	var accent := RED if u.enemy else MINT
 	if u.hp <= 0:
@@ -309,7 +309,10 @@ func draw_board() -> void:
 		diamond(center(cursor),Color.WHITE,0.81,2)
 	if motion and motion.kind != "move":
 		var target := center(motion.cell)-Vector2(0,19)
-		if motion.reduce: diamond(center(motion.cell),GOLD,0.98,3)
+		if motion.missed:
+			draw_rect(Rect2(target-Vector2(35,15),Vector2(70,29)),INK)
+			text(target.x-35,target.y+6,"未命中",18,Color.WHITE,70)
+		elif motion.reduce: diamond(center(motion.cell),GOLD,0.98,3)
 		else:
 			var r: float = motion.t*33
 			draw_arc(target,r+4,0,TAU,32,Color(GOLD,1-motion.t),3,true)

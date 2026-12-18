@@ -548,7 +548,7 @@ func _clues() -> Array:
 	if Trip.RELIC not in state.quest_states: return lines
 	var relic: Dictionary = state.quest_states[Trip.RELIC]
 	if relic.status == "success": lines.append("委托二完成，密封匣已登记交接。")
-	elif relic.status != "active": lines.append("委托二结束，未带回密封匣。")
+	elif relic.status in ["failure","withdrawn"]: lines.append("委托二结束，未带回密封匣。")
 	for node in Trip.MAPS:
 		var map: EncounterDefinition = Trip.MAPS[node]
 		if map.encounter_id + ".victory" in state.applied_settlement_ids:

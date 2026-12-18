@@ -50,7 +50,7 @@ func _music() -> void:
 
 
 func _open(id: String, index := 0) -> void:
-	stack.append([page,focus])
+	stack.append([page,focus,operation])
 	page = id
 	focus = index
 	notice = ""
@@ -63,9 +63,10 @@ func _back() -> void:
 		settings.revert()
 		sound.preview(settings.saved,display_preview)
 		display_preview = false
-	var previous: Array = stack.pop_back() if stack else ["",0]
+	var previous: Array = stack.pop_back() if stack else ["",0,""]
 	page = previous[0]
 	focus = previous[1]
+	operation = previous[2]
 	notice = ""
 	buttons.clear()
 	queue_redraw()
@@ -74,6 +75,7 @@ func _back() -> void:
 func _resume() -> void:
 	page = ""
 	stack.clear()
+	operation = ""
 	buttons.clear()
 	notice = ""
 	focus = 0
@@ -96,8 +98,8 @@ func _home() -> void:
 
 
 func _confirm_menu(id: String) -> void:
-	operation = id
 	_open("confirm")
+	operation = id
 
 
 func _unsafe_reason() -> String:
@@ -114,7 +116,7 @@ func _slots(id: String) -> void:
 		notice = _unsafe_reason()
 		if notice: return
 	summaries.clear()
-	auto_exists = id == "new" and Rescue.new(save_root).load_slot(0).get("error_code","") != "save_not_found"
+	auto_exists = id == "new" and Rescue.new(save_root).automatic.has_slot_files(1)
 	var any := false
 	for i in range(0 if id == "load" else 1,4):
 		var copy := Rescue.new(save_root)
@@ -347,7 +349,12 @@ func _perform(plan: Dictionary, enemy := false) -> Dictionary:
 	sound.cue(id if id in ["aid","move","attack","potion","skill","device","end","alert"] else "accept")
 	if settings.saved.animation != 2 and id in ["move","attack","skill","alert","aid","potion","device"]:
 		var duration := 0.5 if id == "move" else 0.75
+		var struck := []
+		for hit in result.get("hits",[]):
+			if hit.hit: struck.append(hit.id)
+		if struck: struck.append_array(result.get("splash",{}).keys())
 		motion = {"actor":u.id,"origin":origin,"cell":plan.cell,"route":plan.get("route",[]),
+			"struck":struck,"missed":result.has("hits") and not result.hits.is_empty() and struck.is_empty(),
 			"t":0.0,"duration":duration/(settings.saved.animation+1),"kind":id,"reduce":settings.saved.reduce}
 	return result
 

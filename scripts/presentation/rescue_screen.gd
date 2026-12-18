@@ -61,6 +61,7 @@ func _load_rescue(index: int) -> void:
 		message = "没有有效的委托存档，当前进度已保留。"
 		return
 	rescue = candidate
+	review = -1
 	choice = 0
 	method = 0
 	if rescue.battle: super._reset_cursor()
@@ -122,7 +123,7 @@ func _action(key: String) -> void:
 		if rescue.battle and (not pending.is_empty() or manual or mode != "" or (b.phase == "active" and b.actor().enemy)):
 			message = "请先结束预览或等待敌方行动完成"
 		elif key == "slot": slot = slot % 3 + 1
-		elif key == "load" or FileAccess.file_exists(rescue.saves.get_slot_path(slot)): prompt = key
+		elif key == "load" or rescue.saves.has_slot_files(slot): prompt = key
 		else: _write_manual()
 		return
 	if not rescue.battle:

@@ -63,6 +63,67 @@ func config() -> void:
 		check(stream and stream.get_length()>=60 and stream.get_length()<=120,"音乐长度 "+id)
 
 
+func menu_boundaries() -> void:
+	# 系统关闭事件可叠在战役存档确认上，取消后仍应回到原操作。
+	press(KEY_P)
+	press(KEY_DOWN)
+	press(KEY_ENTER)
+	press(KEY_ENTER)
+	check(ui.page=="confirm" and ui.operation=="save","暂停覆盖确认")
+	ui.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	check(ui.operation=="quit","系统退出确认")
+	press(KEY_ESCAPE)
+	check(ui.page=="confirm" and ui.operation=="save","取消关闭后保留原确认操作")
+	press(KEY_ESCAPE)
+	press(KEY_ESCAPE)
+	press(KEY_ESCAPE)
+
+	# 旧节点回看中暂停并读取另一个进度，目标档没有任何已完成的节点。
+	ui.rescue.q.reports.opening = ["旧节点"]
+	ui._action("review0")
+	check(ui.review==0,"节点回看已打开")
+	press(KEY_P)
+	press(KEY_DOWN)
+	press(KEY_DOWN)
+	press(KEY_ENTER)
+	press(KEY_DOWN)
+	press(KEY_ENTER)
+	press(KEY_ENTER)
+	check(ui.page=="" and ui.review==-1 and ui.rescue.q.reports.is_empty(),"读档清除旧节点回看")
+	if ui.review >= 0: press(KEY_ESCAPE)
+
+	# 模拟仅有可恢复临时档的槽位，快捷保存也应确认。
+	var tmp: String = ui.rescue.saves.get_slot_path(2)+".tmp"
+	var src: String = ui.rescue.saves.get_slot_path(1)
+	check(DirAccess.copy_absolute(src,tmp)==OK,"准备恢复档")
+	press(KEY_C)
+	press(KEY_S,true)
+	check(ui.prompt=="save" and FileAccess.get_sha256(tmp)==FileAccess.get_sha256(src),"快捷保存保护恢复档")
+	if ui.prompt: press(KEY_ESCAPE)
+	press(KEY_C)
+	press(KEY_C)
+
+
+func attack_feedback() -> void:
+	var target: Dictionary = ui.b.units["enemy.short_blade.2"]
+	target.pos = Vector2i(3,6)
+	var before: int = target.hp
+	var plan: Dictionary = ui.b.preview("attack",target.pos)
+	var rng := RandomNumberGenerator.new()
+	for hit in [false,true]:
+		for i in 256:
+			var id := "test.p7."+str(i)
+			rng.seed = id.hash()
+			if (rng.randi_range(1,100) <= plan.chance) == hit:
+				ui.b.campaign.campaign_id = id
+				break
+		ui.b.campaign.random_streams.clear()
+		var result: Dictionary = ui._perform(ui.b.preview("attack",target.pos))
+		check(result.hit==hit and ui.motion.missed!=hit and (target.id in ui.motion.struck)==hit,"受击反馈与命中结果一致")
+		press(KEY_Z)
+		check(target.hp==before-result.loss,"跳过表现保留扣血结果")
+
+
 func _run() -> void:
 	config()
 	ui = load("res://scenes/forest_opening.tscn").instantiate()
@@ -93,6 +154,7 @@ func _run() -> void:
 	check(ui.rescue and ui.sound.music.volume_linear==0,"新战役不改变音量")
 	var path: String = ui.rescue.saves.get_slot_path(1)
 	var checksum := FileAccess.get_sha256(path)
+	menu_boundaries()
 	press(KEY_P)
 	press(KEY_DOWN)
 	press(KEY_DOWN)
@@ -187,6 +249,18 @@ func _run() -> void:
 	check(ui.b.phase=="deployment" and "move" in ui.rescue.notes.done,"重试保留教学进度")
 	press(KEY_ENTER)
 	check(ui.page=="" and "opening" not in ui.rescue.notes.done,"重试后未完成步骤可查阅")
+	attack_feedback()
+	press(KEY_P)
+	press(KEY_DOWN)
+	press(KEY_DOWN)
+	press(KEY_ENTER)
+	press(KEY_DOWN)
+	press(KEY_ENTER)
+	press(KEY_ENTER)
+	press(KEY_A)
+	press(KEY_ENTER)
+	check(ui.stage=="night" and ui.state.quest_states[ui.Trip.RELIC].status=="available","委托二待出发")
+	check(ui._clues().is_empty(),"尚未出发不显示委托二结算")
 	ui.queue_free()
 	await create_timer(0.22).timeout
 	print("P7 checks=",checks," failed=",failures)

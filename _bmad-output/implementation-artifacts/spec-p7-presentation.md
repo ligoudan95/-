@@ -55,7 +55,7 @@ P7 可玩样片已实现，待用户阶段验收。沿用 P6 规则及 `user://p
 | `--headless --script res://tests/run_battle.gd` | P1 至 P6 共 101 项通过，失败和跳过均为 0 |
 | `--script res://tests/run_rescue_ui.gd -- --keyboard` | Windows D3D12 纯键盘模拟从新档走完三委托和双结局，另测撤离补入及经营 |
 | `--script res://tests/run_rescue_ui.gd` | 键鼠混合路线通过，无头与图形模式均执行 |
-| `--script res://tests/run_p7_ui.gd -- --capture` | Windows D3D12 51 项断言通过，含 960×540、1280×720、1280×800、1680×720 的设置窗口与按钮边界。无头子集 39 项通过 |
+| `--script res://tests/run_p7_ui.gd -- --capture` | Windows D3D12 64 项断言通过，含 960×540、1280×720、1280×800、1680×720 的设置窗口与按钮边界。无头子集 52 项通过 |
 | 旧档只读检查 | 本机 `user://p4_screen_tests` 中 48 份无 notes 字段的旧测试档直接从主文件读取，哈希未变 |
 
 静音检查在初遇棋盘注入震荡预警验证显示。界面测试操作的是隔离测试档。首次干净导入在音频导入期间出现 Unicode 解析提示，单独导入音频和第二个干净副本均未复现，保留为 P8 观察项。
@@ -64,10 +64,21 @@ P7 可玩样片已实现，待用户阶段验收。沿用 P6 规则及 `user://p
 
 当前用系统中文字体、既有棋盘角色和通用动作。正式角色和场景美术、细分演出、打包字体授权、全部文本迁移到中文 CSV、混音定稿及真人阅读体验仍需单独验收。宽屏以居中扩展背景处理，最小窗口内部分既有辅助文字偏小。窗口检查覆盖代表画面，未逐屏穷举。未验证发行包和最低配置性能。
 
+## 提交前复核 · 2026-12-18
+
+- [x] [菜单操作](../../scripts/presentation/campaign_screen.gd#L52) 随弹窗保存和恢复。取消系统退出后仍回到原来的存档确认。
+- [x] [读取战役](../../scripts/presentation/rescue_screen.gd#L64) 成功后关闭旧节点回看，避免访问新档不存在的记录。
+- [x] [快捷保存](../../scripts/infrastructure/campaign_save_service.gd#L75) 和读取共用候选路径。仅有恢复档时也需要确认覆盖。
+- [x] [线索页](../../scripts/presentation/guild_screen.gd#L535) 仅在委托二实际结算后展示结果。
+- [x] [受击反馈](../../scripts/presentation/campaign_screen.gd#L338) 按实际命中对象播放，未命中时显示文字。跳过不改变扣血结果。
+- [x] [键鼠回归](../../tests/run_rescue_ui.gd#L224) 在公会交易后等待重绘再查找页签，修复偶发的按钮查找失败。
+
+从 Git 暂存内容单独导出并用 Godot 4.8 干净导入，未复现 Unicode 提示。规则及界面专项全部通过。Windows D3D12 键鼠路线连续三次通过，纯键盘路线也通过，均覆盖两种结局。
+
 ## 建议审阅顺序
 
 - 核对暂停和输入优先级。
-  [campaign_screen.gd:370](../../scripts/presentation/campaign_screen.gd#L370)
+  [campaign_screen.gd:377](../../scripts/presentation/campaign_screen.gd#L377)
 - 检查配置写入失败的恢复。
   [player_settings.gd:58](../../scripts/infrastructure/player_settings.gd#L58)
 - 核对快照扩展与旧档。
@@ -77,6 +88,6 @@ P7 可玩样片已实现，待用户阶段验收。沿用 P6 规则及 `user://p
 - 检查缩放和危险标记。
   [forest_board.gd:196](../../scripts/presentation/forest_board.gd#L196)
 - 复查窗口、静音和存档边界。
-  [run_p7_ui.gd:66](../../tests/run_p7_ui.gd#L66)
+  [run_p7_ui.gd:127](../../tests/run_p7_ui.gd#L127)
 - 复查纯键盘选格。
   [run_rescue_ui.gd:52](../../tests/run_rescue_ui.gd#L52)
