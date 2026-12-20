@@ -4,18 +4,9 @@ extends "res://scripts/presentation/campaign_screen.gd"
 func _draw() -> void:
 	if standalone or rescue:
 		super()
-		if not page and not overlay and not prompt and not quote and review < 0 and not show_records and not (rescue and rescue.battle and rescue.battle.needs_explanation()):
-			if rescue and not rescue.battle:
-				_button("guide",558,18,145,"手册  F1")
-				if stage != "day" and scene_time<8 and settings.saved.text!=2: text(556,73,"Z 展开全文",14,DIM,145)
-			else:
-				text(32,106,"F1 手册    P 暂停    滚轮缩放" if rescue else "P 暂停    滚轮缩放",17,PAPER)
-				if motion: text(40,583,"Z 跳过动画",18,GOLD)
-				elif rescue and rescue.current_node()=="opening" and b.phase=="active" and "opening" not in rescue.notes.done:
-					var hint := ""
-					for k in ["move","attack","end"]:
-						if k not in rescue.notes.done: hint += {"move":"移动  ","attack":"普攻  ","end":"结束行动  "}[k]
-					text(40,583,"练习  ·  "+hint+"F1 查看",17,GOLD)
+		if rescue and not rescue.battle and not page and not overlay and not prompt and not quote and review < 0 and not show_records:
+			_button("guide",558,18,145,"手册  F1")
+			if stage != "day" and scene_time<8 and settings.saved.text!=2: text(556,73,"Z 展开全文",14,DIM,145)
 	else: _landscape()
 	if not page:
 		if rescue and auto_error:

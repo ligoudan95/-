@@ -1,5 +1,6 @@
 extends ForestBoard
 
+const CombatPanel = preload("res://scripts/presentation/combat_panel.gd")
 const Glyph = preload("res://scripts/presentation/symbols.gd")
 const PAPER := Color("f7f1db")
 const DIM := Color("b4c6c5")
@@ -13,11 +14,12 @@ const KEYS := {"accept": KEY_ENTER, "cancel": KEY_ESCAPE, "end": KEY_SPACE,
 	"aid":KEY_H,"train":KEY_T,"party":KEY_Q,"next":KEY_E,"retry_auto":KEY_F5,"guide":KEY_F1,"skip_fx":KEY_Z,"master":KEY_M,"level":KEY_U,
 	"quest":KEY_N,"resume":KEY_O,"cage0":KEY_J,"cage1":KEY_K,"cage2":KEY_I}
 const MOVES := {"right": Vector2i.RIGHT, "left": Vector2i.LEFT, "up": Vector2i.UP, "down": Vector2i.DOWN}
-const SIDEBAR := Rect2(928,92,328,606)
+const SIDE_LEFT := SIDEBAR.position.x + 16
+const SIDE_WIDTH := SIDEBAR.size.x - 32
 const ORDER_LIMIT := 7
+const SKILL_HOVER_DELAY := 2.0
 const WARNING_RECT := Rect2(795,18,313,40)
 const WARNING_TEXT := "震荡预警  ·  首领下次行动将攻击叹号格"
-const FOOTER := Rect2(24,608,888,90)
 var keyboard_cursor := false
 var buttons := {}
 var slot := 1
@@ -25,7 +27,11 @@ var message := ""
 var overlay := ""
 var delay := 0.0
 var log_offset := 0
+var skill_hover := ""
+var skill_hover_time := 0.0
 var mouse := Vector2(-1,-1)
+var panning := false
+var pan_anchor := Vector2.ZERO
 var button_hint_regex := RegEx.new()
 
 
@@ -49,6 +55,7 @@ func _ready() -> void:
 
 
 func _layout() -> void:
+	_clear_hover()
 	_layout_for_viewport(get_viewport_rect().size)
 
 
@@ -59,6 +66,7 @@ func _layout_for_viewport(viewport_size: Vector2) -> void:
 
 
 func _reset_cursor() -> void:
+	_reset_skill_hover()
 	keyboard_cursor = false
 	cursor = b.actor().pos
 	pending.clear()
@@ -91,19 +99,78 @@ func _board_blocked() -> bool:
 	return _battle_modal_open() or not motion.is_empty()
 
 
+func _reset_skill_hover() -> void:
+	skill_hover = ""
+	skill_hover_time = 0.0
+
+
+func _hovered_command() -> String:
+	if panning or _board_blocked() or b.phase != "active" or b.actor().enemy or mode or manual or pending:
+		return ""
+	for key in ["attack","slot_1","slot_2","slot_3","slot_4"]:
+		if buttons.has(key) and buttons[key].has_point(mouse): return key
+	return ""
+
+
+func _tooltip_button() -> String:
+	if skill_hover_time < SKILL_HOVER_DELAY: return ""
+	return skill_hover if skill_hover == _hovered_command() else ""
+
+
+func _tick_feedback(delta: float) -> void:
+	super(delta)
+	var key := _hovered_command()
+	if key != skill_hover:
+		skill_hover = key
+		skill_hover_time = 0.0
+	if key: skill_hover_time += delta
+
+
 func _clear_hover() -> void:
+	_reset_skill_hover()
+	panning = false
 	mouse = Vector2(-1,-1)
 	queue_redraw()
 
 
+func _pan_input(event: InputEventMouse, at: Vector2) -> bool:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
+		panning = false
+		if event.pressed and BOARD_AREA.has_point(at) and not _battle_modal_open():
+			mouse = at
+			keyboard_cursor = false
+			if event.double_click:
+				pan_battle_id = 0
+			else:
+				panning = true
+				pan_anchor = at - board_offset
+			queue_redraw()
+		return true
+	if not panning: return false
+	if _battle_modal_open():
+		panning = false
+	elif event is InputEventMouseMotion:
+		pan_battle_id = b.get_instance_id()
+		pan_offset = at - pan_anchor
+		board_offset = pan_offset
+		queue_redraw()
+	return true
+
+
 func _input(event: InputEvent) -> void:
+	if (event is InputEventMouseButton or event is InputEventKey) and event.pressed:
+		_reset_skill_hover()
 	if event is InputEventKey and event.pressed:
 		for key in KEYS:
 			if event.is_action_pressed("battle_" + key, key in MOVES, true):
+				panning = false
 				_action(key)
 				return
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
-		mouse = get_global_transform_with_canvas().affine_inverse() * event.position
+		var at: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+		if _pan_input(event,at): return
+		mouse = at
+		if skill_hover and _hovered_command() != skill_hover: _reset_skill_hover()
 		var clicked: bool = event is InputEventMouseButton and event.pressed
 		if clicked and event.button_index == MOUSE_BUTTON_RIGHT:
 			_action("cancel")
@@ -136,7 +203,7 @@ func _mouse_cell(at: Vector2) -> Vector2i:
 	if mode == "aid" or skill_key == "char.priest.1":
 		for u in b.units.values():
 			if u.dying > 0 and _dying_rect().has_point(at-center(u.pos)): return u.pos
-	if manual or secondary or (not mode.is_empty() and not Skills.is_attack_skill(skill_key)):
+	if manual or secondary or (mode not in ["","attack"] and not Skills.is_attack_skill(skill_key)):
 		return cell
 	var front_y := -INF
 	for target in b.units.values():
@@ -225,9 +292,15 @@ func _action(key: String) -> void:
 		if b.grid.bounds.has_point(next):
 			keyboard_cursor = true
 			cursor = next
-	elif key.begins_with("slot_") or key == "aid":
+	elif key.begins_with("slot_") or key in ["aid","attack"]:
 		var u := b.actor()
-		if key == "aid":
+		if key == "attack":
+			if u.attacked:
+				message = "本回合已攻击"
+				return
+			mode = "attack"
+			skill_key = ""
+		elif key == "aid":
 			if b.ap < 2:
 				message = "急救需要 2 AP"
 				return
@@ -325,7 +398,7 @@ func _order_rows() -> Dictionary:
 	var rows := {}
 	var first := clampi(_order_index()-2,0,maxi(0,b.order.size()-ORDER_LIMIT))
 	for i in range(first,mini(first+ORDER_LIMIT,b.order.size())):
-		rows[b.order[i]] = Rect2(940,150+(i-first)*43,304,41)
+		rows[b.order[i]] = Rect2(SIDEBAR.position.x+8,150+(i-first)*43,SIDEBAR.size.x-16,41)
 	return rows
 
 
@@ -395,8 +468,9 @@ func _sidebar(rows: Dictionary, hovered: String) -> void:
 	draw_rect(SIDEBAR,EDGE,false,1)
 	var titles := {"deployment":"战前部署", "active":"第 %02d 轮" % b.round_number,
 		"victory":"战斗胜利", "defeat":"全员倒地", "abandoned":"已放弃战斗"}
-	text(950,135,titles[b.phase],25,GOLD)
-	text(1128,134,"行动顺序" if b.order.size()<=ORDER_LIMIT else "顺序 %d/%d" % [_order_index()+1,b.order.size()],16,DIM)
+	text(SIDE_LEFT,134,titles[b.phase],22,GOLD)
+	var heading := "行动顺序" if b.order.size()<=ORDER_LIMIT else "顺序 %d/%d" % [_order_index()+1,b.order.size()]
+	draw_string(font,Vector2(SIDE_LEFT,133),heading,HORIZONTAL_ALIGNMENT_RIGHT,SIDE_WIDTH,16,DIM)
 	for id in rows:
 		var u: Dictionary = b.units[id]
 		var row_rect: Rect2 = rows[id]
@@ -408,9 +482,9 @@ func _sidebar(rows: Dictionary, hovered: String) -> void:
 			draw_rect(row_rect,GOLD,false,1.5)
 		elif current:
 			draw_rect(row_rect,Color("30494c"))
-		if current: draw_rect(Rect2(940,y,4,41),GOLD)
-		text(954,y+29,"敌" if u.enemy else "我",15,accent)
-		text(984,y+29,u.label,18,PAPER if u.hp else DIM)
+		if current: draw_rect(Rect2(row_rect.position,Vector2(4,row_rect.size.y)),GOLD)
+		text(SIDE_LEFT+4,y+27,"敌" if u.enemy else "我",15,accent)
+		text(SIDE_LEFT+32,y+27,u.label,18,PAPER if u.hp else DIM)
 		var status := "敏 %d" % u.agility
 		if rescue and u.id in rescue.battle.escaped: status = "已撤离"
 		elif u.retired: status = "已转移"
@@ -422,49 +496,62 @@ func _sidebar(rows: Dictionary, hovered: String) -> void:
 		elif not u.effects.is_empty():
 			var tag: String = u.effects.keys()[0]
 			status = Catalog.skills[tag].label if Catalog.skills.has(tag) else {"weaken":"削弱","screech":"尖啸","pierced":"穿甲"}.get(tag,"状态")
-		text(1062,y+28,status,14,GOLD if not status.begins_with("敏") else DIM)
-		var hp: int = rescue.battle.escaped.get(u.id,u.hp) if rescue else u.hp
-		text(1140,y+28,"%d / %d" % [hp,u.max_hp],15,PAPER,88)
-	draw_line(Vector2(950,463),Vector2(1234,463),EDGE,1)
-	text(950,498,"战况记录",18,GOLD)
+		var color := DIM if status.begins_with("敏") else GOLD
+		draw_string(font,Vector2(SIDE_LEFT-4,y+26),status,HORIZONTAL_ALIGNMENT_RIGHT,SIDE_WIDTH,15,color)
+	draw_line(Vector2(SIDE_LEFT,463),Vector2(SIDE_LEFT+SIDE_WIDTH,463),EDGE,1)
+	if pending.get("action")=="skill":
+		_preview_targets()
+		return
+	text(SIDE_LEFT,498,"战况记录",18,GOLD)
 	if not b.encounter.exits.is_empty():
 		var line_y := 528
 		for ally in b.units.values():
 			if ally.enemy: continue
 			var condition := "行动中"
 			if ally.id in rescue.battle.escaped: condition = "已自行撤离"
-			elif ally.retired: condition = "已转移至安全区域，重伤保留"
+			elif ally.retired: condition = "已转移，保留重伤"
 			elif ally.dying: condition = "倒地 · 请先急救"
-			text(950,line_y,ally.label+"  "+condition,15,DIM)
+			text(SIDE_LEFT,line_y,ally.label+"  "+condition,15,DIM)
 			line_y += 28
-		if not b.history.is_empty(): text(950,672,b.history.back().left(18),15,PAPER)
+		if not b.history.is_empty(): _history_line(672,b.history.back(),PAPER)
 		return
 	if b.history.is_empty() and not b.encounter.starts.is_empty():
-		text(950,535,"战中药剂 · J 生命 / K 魔力",16,PAPER)
-		text(950,569,"选自己或相邻队友，消耗 1 AP。",16,DIM)
+		text(SIDE_LEFT,535,"战中药剂 · J 生命 / K 魔力",16,PAPER)
+		text(SIDE_LEFT,569,"自己或相邻队友，耗 1 AP。",16,DIM)
 	elif b.history.is_empty() and rescue and rescue.q.node == "ritual":
-		text(950,535,"站在囚笼四邻格，花 2 AP 救人。",16,PAPER)
-		text(950,569,"成功后首领下回合少 1 AP。",16,DIM)
-		text(950,603,"击败首领也能自动救出失踪者。",16,DIM)
+		text(SIDE_LEFT,535,"在囚笼四邻格花 2 AP 救人。",16,PAPER)
+		text(SIDE_LEFT,569,"成功后首领下回合少 1 AP。",16,DIM)
+		text(SIDE_LEFT,603,"击败首领也能救出人质。",16,DIM)
 	elif b.history.is_empty() and rescue and rescue.q.node == "shelter":
-		text(950,535,"按顺序尝试背刺、重斩、奥术弹。",16,PAPER)
-		text(950,569,"倒地后可用 H 急救相邻队友。",16,DIM)
+		text(SIDE_LEFT,535,"依次用背刺、重斩、奥术弹。",16,PAPER)
+		text(SIDE_LEFT,569,"按 H 急救相邻倒地队友。",16,DIM)
 	elif b.history.is_empty() and not b.training:
-		text(950,535,"陆砚、闻星、乔芽已就位。",16,PAPER)
-		text(950,569,"绕过石墙，从上下两路接敌。",16,DIM)
-		text(950,603,"小心投石手，射程 5 格。",16,DIM)
+		text(SIDE_LEFT,535,"陆砚、闻星、乔芽已就位。",16,PAPER)
+		text(SIDE_LEFT,569,"绕过石墙，从上下两路接敌。",16,DIM)
+		text(SIDE_LEFT,603,"小心投石手，射程 5 格。",16,DIM)
 	for i in mini(5,b.history.size()):
-		var line: String = b.history[-1-i]
-		if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > 285:
-			line = line.left(18) + "…"
-		text(950,672-33*i,line,15,PAPER if i == 0 else DIM)
+		_history_line(672-33*i,b.history[-1-i],PAPER if i == 0 else DIM)
+
+
+func _history_line(y: float, line: String, color: Color) -> void:
+	if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x > SIDE_WIDTH:
+		var low := 0
+		var high := line.length()
+		while low+1 < high:
+			var mid := (low+high) >> 1
+			if font.get_string_size(line.left(mid)+"…",HORIZONTAL_ALIGNMENT_LEFT,-1,15).x <= SIDE_WIDTH:
+				low = mid
+			else: high = mid
+		line = line.left(low)+"…"
+	text(SIDE_LEFT,y,line,15,color)
 
 
 func _footer() -> void:
 	draw_rect(FOOTER,INK)
-	draw_rect(Rect2(24,608,4,90),GOLD)
+	draw_rect(FOOTER,EDGE,false,1)
+	draw_rect(Rect2(FOOTER.position,Vector2(4,FOOTER.size.y)),GOLD)
 	var title := "固定部署   ·   3 人出战"
-	var hint := "敏捷高者先行动。每回合 3 AP，移动和普攻各消耗 1 AP。"
+	var hint := ""
 	match b.phase:
 		"deployment":
 			if rescue:
@@ -492,14 +579,12 @@ func _footer() -> void:
 			_button("accept",714,633,178,"重试   Enter",true)
 		"active":
 			var u := b.actor()
-			title = "%s  ·  %s     %d AP" % [u.label,u.role,b.ap]
-			hint = "方向键移动光标，点击或 Enter 选中空格移动、选中敌人普攻。"
-			if u.max_mp > 0:
-				title += "    魔力 %d/%d" % [u.mp,u.max_mp]
-			if u.weak > 0: title += "   虚弱"
-			if u.slow: title += "   牵制"
-			if u.fatigue == 1: title += "   疲劳"
 			if u.enemy:
+				title = "%s  ·  %s     %d AP" % [u.label,u.role,b.ap]
+				if u.max_mp > 0: title += "    魔力 %d/%d" % [u.mp,u.max_mp]
+				if u.weak > 0: title += "   虚弱"
+				if u.slow: title += "   牵制"
+				if u.fatigue == 1: title += "   疲劳"
 				match intent.action:
 					"move": hint = "敌方意图   ·   移至 (%d, %d)" % [intent.cell.x, intent.cell.y]
 					"end": hint = "敌方意图   ·   等待"
@@ -525,59 +610,42 @@ func _footer() -> void:
 						hint = Skills.TIPS[pending.skill]
 						if pending.get("kill_required",false): hint = "退出路径经过敌人，需击败目标"
 						if pending.has("recipient"): hint = "消耗印记后治疗 " + b.units[pending.recipient].label
-						_preview_targets()
 					"attack": hint = "普攻 %s   ·   1 AP   ·   命中 %d%%   ·   伤害 %d" % [b.units[pending.target].label,pending.chance,pending.damage]
 					"move": hint = "移至 (%d, %d)    ·    1 AP" % [cursor.x,cursor.y]
 					"end": hint = "结束当前回合？剩余的 %d AP 将清零。" % b.ap
-				_button("cancel",574,633,126,"取消  Esc")
-				_button("accept",714,633,178,"确认   Enter",true)
+				if pending.action != "skill":
+					title = {"move":"移动","attack":"普攻","end":"结束行动","aid":"急救","exit":"撤离","potion":"使用药剂","cage":"救人","device":"启动装置"}.get(pending.action,"确认行动")
 			elif not mode.is_empty():
-				hint = "急救  ·  2 AP  ·  请选择相邻的倒地队友"
-				if mode == "potion": hint = "使用%s · 选择自己或相邻队员" % BattleService.Supplies.DATA.products[skill_key].label
-				if mode == "skill":
+				if mode == "attack":
+					title = "普攻    1 AP    射程 %d" % u.reach
+					hint = "选择射程内的敌人"
+				elif mode == "aid":
+					title = "急救    2 AP"
+					hint = "请选择相邻的倒地队友"
+				elif mode == "potion":
+					title = BattleService.Supplies.DATA.products[skill_key].label
+					hint = "选择自己或相邻队员"
+				elif mode == "skill":
 					var skill: Dictionary = Catalog.skills[skill_key]
 					title = "%s    %d AP    魔力 %d    射程 %d" % [skill.label,Skills.ap_cost(skill_key,int(u.effects.has("screech"))),skill.mp,skill.reach]
 					hint = Skills.TIPS[skill_key] + "   ·   选高亮格"
 					if not secondary.is_empty(): hint = "选择治疗对象，默认自己" if secondary.has("recipient") else "选择退出格，选自己可原地结束"
-				_button("cancel",574,633,126,"取消  Esc")
-				_button("accept",714,633,178,"预览   Enter",true)
 			elif manual:
-				hint = "逐格选路线点，再次选中末点预览。Backspace 清空，Esc 取消。"
-				_button("clear",594,633,106,"清空")
-				_button("finish",714,633,178,"预览路线   F",true)
+				title = "规划路线"
+				hint = "逐格选择路线点，再次选中末点预览。"
 			else:
 				var id: String = b.occupied().get(cursor, "")
 				if not id.is_empty() and id != u.id:
 					var other: Dictionary = b.units[id]
 					hint = "%s   HP %d/%d   射程 %d" % [other.label,other.hp,other.max_hp,other.reach]
 					if other.dying: hint += "   濒死 %d" % other.dying
-					if other.enemy: hint += "   " + Catalog.enemies[other.template].special.left(18)
-				else:
-					hint = "选空格移动，选敌人普攻。"
-					if b.encounter.starts.is_empty(): hint += "Enter 确认，Esc 取消。"
-				var interaction := ""
-				if not b.encounter.exits.is_empty(): interaction = "撤离"
-				elif b.encounter.device.x >= 0 and b.trip.get("box",false) and Rescue.Trip.understood(b.campaign): interaction = "装置"
-				var spacing := 110 if interaction else 135
-				for i in u.equipped.size():
-					var k: String = u.equipped[i]
-					var skill: Dictionary = Catalog.skills[k]
-					_button("slot_"+str(i+1),357+i*spacing,614,spacing-6,"%d  %s" % [i+1,skill.label],Skills.skill_error(b,u,k).is_empty())
-				if not b.encounter.starts.is_empty():
-					_button("cage0",345,656,101,"生命 J ×%d" % b.trip.supplies.get("item.health",0))
-					_button("cage1",452,656,101,"魔力 K ×%d" % b.trip.supplies.get("item.mana",0))
-					if interaction: _button("finish",798,614,94,interaction)
-				elif not b.encounter.boss_id.is_empty() and not rescue.battle.freed:
-					_button("cage0",497,614,119,"开锁 J")
-					_button("cage1",624,614,119,"破门 K")
-					_button("cage2",751,614,140,"破符 I")
-				_button("aid",564,656,90,"急救 H")
-				_button("path",662,656,98,"路线 R")
-				_button("end",768,656,123,"结束 Space")
-				if b.training and (id.is_empty() or id==u.id): hint = "点击技能或按 1–4 选招，选空格移动，选敌人普攻。"
-				if u.equipped.is_empty(): hint = "未装配技能，可使用普攻。"
-	text(44,643,title,16 if title.length() > 17 else 19,PAPER)
+					if other.enemy: hint += "\n" + Catalog.enemies[other.template].special.left(18)
+			if not u.enemy:
+				CombatPanel.draw(self,u,title,hint)
+				return
 	var tip := hint if message.is_empty() else message
+	text(44,660 if tip.is_empty() else 643,title,16 if title.length() > 17 else 19,PAPER)
+	if tip.is_empty(): return
 	var tip_size := 17 if tip.length()<31 else 15
 	var right := FOOTER.end.x
 	for rect in buttons.values():
@@ -608,31 +676,40 @@ func _modal() -> void:
 
 
 func _preview_targets() -> void:
-	draw_rect(Rect2(943,468,302,219),PANEL)
-	text(952,495,"效果预览",17,GOLD)
+	text(SIDE_LEFT,495,"效果预览",17,GOLD)
 	var y := 528
+	if pending.hits:
+		_hit_row(y,"目标","命中","伤害","扣血",DIM)
+		y += 26
 	for hit in pending.hits:
 		var t: Dictionary = b.units[hit.id]
 		var name: String = t.label if t.enemy else "误伤 " + t.label
-		text(952,y,"%s   %d%%   伤害 %d  扣血 %d" % [name,hit.chance,hit.damage,hit.loss],15,PAPER if t.enemy else RED)
-		y += 29
+		_hit_row(y,name,"%d%%" % hit.chance,str(hit.damage),str(hit.loss),PAPER if t.enemy else RED)
+		y += 26
 	for id in pending.get("splash",{}):
-		text(952,y,"击杀爆炸   %s%s −%d" % ["" if b.units[id].enemy else "误伤 ",b.units[id].label,pending.splash[id]],15,RED)
-		y += 29
+		text(SIDE_LEFT,y,"击杀爆炸  %s%s −%d" % ["" if b.units[id].enemy else "误伤 ",b.units[id].label,pending.splash[id]],15,RED)
+		y += 26
 	for id in pending.heals:
-		text(952,y,"%s   +%d HP" % [b.units[id].label,pending.heals[id]],16,MINT)
-		y += 29
-	if pending.get("backstab",false): text(952,y,"背向加伤 +4 已计入",15,GOLD)
-	if pending.has("shield"): text(952,y,"%s   护盾 +%d" % [b.units[pending.target].label,pending.shield_gain],16,MINT)
-	elif pending.skill in Skills.MARKS: text(952,y,"标记  " + b.units[pending.target].label,16,MINT)
-	elif pending.has("route"): text(952,y,"位移 %d 格，近战增伤 +4" % pending.route.size(),16,MINT)
+		text(SIDE_LEFT,y,"%s   +%d HP" % [b.units[id].label,pending.heals[id]],16,MINT)
+		y += 26
+	if pending.get("backstab",false): text(SIDE_LEFT,y,"背向加伤 +4 已计入",15,GOLD)
+	if pending.has("shield"): text(SIDE_LEFT,y,"%s   护盾 +%d" % [b.units[pending.target].label,pending.shield_gain],16,MINT)
+	elif pending.skill in Skills.MARKS: text(SIDE_LEFT,y,"标记  " + b.units[pending.target].label,16,MINT)
+	elif pending.has("route"): text(SIDE_LEFT,y,"位移 %d 格，近战增伤 +4" % pending.route.size(),16,MINT)
+
+
+func _hit_row(y: int, target: String, chance: String, damage: String, loss: String, color: Color) -> void:
+	text(SIDE_LEFT,y,target,15,color)
+	text(SIDE_LEFT+80,y,chance,15,color,44)
+	text(SIDE_LEFT+124,y,damage,15,color,42)
+	text(SIDE_LEFT+166,y,loss,15,color,42)
 
 
 # Training setup is a modal draft. Editing it never modifies a live battle.
 var draft: BattleSession.Party
 var selected := 0
 var promotion := {}
-const HEROES := ["char.guard","char.mage","char.rogue","char.ranger","char.priest"]
+const HEROES := CombatPanel.HEROES
 const Catalog := CharacterProgression.CATALOG
 const Skills := BattleService.Skills
 
@@ -726,9 +803,10 @@ func _training_room() -> void:
 		var y := 211 + i * 63
 		var n: int = m.equipped.find(k)
 		draw_rect(Rect2(405,y,789,57),INK)
-		text(420,y+24,"%d   %s" % [i+1,skill.label],17,PAPER)
+		CombatPanel.icon(self,k,Vector2(429,y+28),32,MINT)
+		text(454,y+24,"%d  %s" % [i+1,skill.label],17,PAPER)
 		var req := "初始" if i == 0 else "Lv.%d  前置 %d" % [skill.level,skill.requires]
-		text(420,y+46,req,13,DIM)
+		text(454,y+46,req,13,DIM)
 		text(582,y+23,"%d AP    魔力 %d    射程 %d    %s%s" % [Skills.ap_cost(k),skill.mp,skill.reach,"基础 %d" % skill.base if skill.base else "辅助","   每场一次" if skill.once else ""],15,MINT)
 		text(582,y+46,Skills.TIPS[k],15,DIM)
 		var label := "卸下 · 槽 %d" % (n+1) if n>=0 else ("装配" if k in m.learned else "学习 · 1 点")

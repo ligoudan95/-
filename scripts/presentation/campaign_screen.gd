@@ -60,6 +60,8 @@ func _music() -> void:
 
 
 func _open(id: String, index := 0) -> void:
+	_reset_skill_hover()
+	panning = false
 	stack.append([page,focus,operation])
 	page = id
 	focus = index
@@ -408,6 +410,7 @@ func _battle_modal_open() -> bool:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		if panning: return
 		var up: bool = event.button_index == MOUSE_BUTTON_WHEEL_UP
 		if page == "journal": _action("up" if up else "down")
 		elif not _board_blocked() and not SIDEBAR.has_point(get_global_transform_with_canvas().affine_inverse() * event.position):

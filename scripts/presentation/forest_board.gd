@@ -25,9 +25,14 @@ var motion := {}
 var drawing_grid := false
 var zoom := 1.5
 var board_offset := Vector2.ZERO
+# 手动视野只属于当前战斗，行动条悬停时可临时查看远端角色。
+var pan_offset := Vector2.ZERO
+var pan_battle_id := 0
 # 给角色头顶的行动指针、脚下光圈和两侧边界留出空间。
-const SAFE_FEET := Rect2(42,184,844,394)
-const BOARD_AREA := Rect2(0,76,928,532)
+const SIDEBAR := Rect2(1016,92,240,606)
+const FOOTER := Rect2(24,600,976,98)
+const BOARD_AREA := Rect2(0,76,SIDEBAR.position.x,FOOTER.position.y-76)
+const SAFE_FEET := Rect2(42,184,BOARD_AREA.size.x-84,FOOTER.position.y-214)
 const PIVOT := Vector2(466,360)
 const LOGICAL_SIZE := Vector2(1280,720)
 var font := SystemFont.new()
@@ -39,15 +44,20 @@ func center(cell: Vector2i) -> Vector2:
 	return board_offset + PIVOT + (project_cell(cell) - PIVOT) * zoom
 
 
-func _frame_units(positions: Dictionary, focus_point: Vector2, options: Dictionary, hovered: String) -> void:
+func _frame_units(positions: Dictionary, focus_point: Vector2, options: Dictionary, hovered: String, keyboard_cursor: bool) -> void:
 	# 优先保留当前构图。能同时容纳全队时，平移到足以露出最边缘血条的位置。
 	var focus_feet := PIVOT + (focus_point - PIVOT) * zoom
 	var near := SAFE_FEET.position - focus_feet
 	var far := SAFE_FEET.end - focus_feet
+	if pan_battle_id == b.get_instance_id():
+		if keyboard_cursor and not hovered and not motion:
+			pan_offset = pan_offset.clamp(near,far)
+		board_offset = pan_offset.clamp(near,far) if hovered else pan_offset
+		return
 	for point in positions.values():
 		var feet: Vector2 = PIVOT + (point - PIVOT) * zoom
 		near = near.max(Vector2(32,146) - feet)
-		far = far.min(Vector2(896,594) - feet)
+		far = far.min(Vector2(BOARD_AREA.end.x-32,FOOTER.position.y-14) - feet)
 	var candidate := Vector2.ZERO.clamp(near,far.max(near))
 	# 先容纳整个移动范围，再保证键盘光标或行动条悬停对象可见。
 	if options:
@@ -185,13 +195,23 @@ func _piece(u: Dictionary, p: Vector2, attackable: bool, hovered: bool) -> void:
 	_grid_transform()
 
 
-func _piece_info(u: Dictionary, p: Vector2, hovered: bool) -> void:
+const HP_BAR := Rect2(-23,-67,46,7)
+
+
+func _piece_info(u: Dictionary, p: Vector2, hovered: bool, hit: Dictionary) -> void:
 	_grid_transform(p,1,true)
 	var accent := RED if u.enemy else MINT
-	var bar := Rect2(-23,-67,46,7)
-	if hovered: draw_rect(bar.grow(1.5),GOLD)
-	draw_rect(bar,INK)
-	draw_rect(Rect2(-21,-65,42.0*u.hp/u.max_hp,3),accent)
+	if hovered: draw_rect(HP_BAR.grow(1.5),GOLD)
+	draw_rect(HP_BAR,INK)
+	var fill := HP_BAR.grow(-2)
+	var per_hp: float = fill.size.x / u.max_hp
+	fill.size.x = per_hp*u.hp
+	draw_rect(fill,accent)
+	if hit and hit.loss > 0:
+		var width: float = per_hp*hit.loss
+		var pulse := 0.5 + 0.5*sin(feedback_time*TAU*1.5)
+		var loss := Rect2(fill.end.x-width,fill.position.y-1,width,fill.size.y+2)
+		draw_rect(loss,Color("873639").lerp(Color("fff7bc"),pulse))
 	if b.training or u.id == b.encounter.target_id:
 		text(-32,25,u.label,12,Color.WHITE,64)
 	if _acting(u):
@@ -202,6 +222,48 @@ func _piece_info(u: Dictionary, p: Vector2, hovered: bool) -> void:
 		poly([-10,-96,10,-96,0,-74],cursor_color)
 		draw_polyline(PackedVector2Array([Vector2(-10,-96),Vector2(0,-74),Vector2(10,-96)]),Color.WHITE,2.5,true)
 	_grid_transform()
+
+
+# 直接命中的目标各自判定。奥术弹击杀爆炸与主目标共用一次命中判定。
+func _forecast_hits(plan: Dictionary) -> Dictionary:
+	var hits := {}
+	for hit in plan.get("hits",[]):
+		if b.units[hit.id].enemy: hits[hit.id] = hit
+	for id in plan.get("splash",{}):
+		if b.units[id].enemy: hits[id] = {"chance":plan.chance,"loss":plan.splash[id]}
+	return hits
+
+
+func _draw_chances(hits: Dictionary) -> void:
+	if not hits: return
+	var reserved: Array[Rect2] = []
+	for unit in b.units.values():
+		var feet := center(unit.pos)
+		if unit.hp > 0:
+			reserved.append(Rect2(feet+HP_BAR.position,HP_BAR.size).grow(2))
+			reserved.append(Rect2(feet-Vector2(14,48),Vector2(28,26)))
+			if _acting(unit): reserved.append(Rect2(feet-Vector2(15,99),Vector2(30,30)))
+		elif unit.dying > 0:
+			reserved.append(Rect2(feet+_dying_rect().position,_dying_rect().size))
+	for id in hits:
+		var feet := center(b.units[id].pos)
+		if not BOARD_AREA.intersects(Rect2(feet+HP_BAR.position,HP_BAR.size)): continue
+		var tag := Rect2(Vector2.ZERO,Vector2(42,19))
+		# 优先贴在血条右侧，贴边或密集站位时让开其他血条和行动箭头。
+		var fewest := INF
+		for offset in [Vector2(26,-73),Vector2(-68,-73),Vector2(-21,-90)]:
+			var candidate := Rect2(feet+offset,tag.size)
+			if candidate.position.x < 0 or candidate.end.x > BOARD_AREA.end.x: continue
+			candidate.position.y = clampf(candidate.position.y,BOARD_AREA.position.y,BOARD_AREA.end.y-tag.size.y)
+			var overlap := 0.0
+			for rect in reserved: overlap += rect.intersection(candidate).get_area()
+			if overlap < fewest:
+				fewest = overlap
+				tag = candidate
+			if overlap == 0: break
+		reserved.append(tag)
+		draw_rect(tag,INK)
+		text(tag.position.x,tag.position.y+15,"%d%%" % hits[id].chance,15,GOLD,tag.size.x)
 
 
 func _dying_rect() -> Rect2:
@@ -248,6 +310,26 @@ func _tick_feedback(delta: float) -> void:
 		queue_redraw()
 
 
+func _enemy_route() -> Array:
+	# 行动结算后可能已切到下一人，动画仍属于原来的移动者。
+	if motion: return motion.route if b.units[motion.actor].enemy else []
+	return intent.get("route",[])
+
+
+func _draw_enemy_intent() -> void:
+	var route := _enemy_route()
+	for pos in route:
+		var last: bool = pos == route.back()
+		var p := center(pos)
+		diamond(p,Color("e24c42b5") if last else Color("de484075"),0.96)
+		diamond(p,RED,0.93,2.6 if last else 1.5)
+		if last: diamond(p,Color("ffe6cb"),0.68,1.5)
+	if motion or intent.get("action","end") in ["move","end"]: return
+	for pos in intent.get("area",[]): diamond(center(pos),RED,0.91,3)
+	if not route: draw_dashed_line(center(b.actor().pos),center(intent.cell),RED,3,8)
+	diamond(center(intent.cell),RED,0.96,3)
+
+
 func draw_board(hovered: String, keyboard_cursor: bool) -> void:
 	_forest()
 	drawing_grid = true
@@ -260,11 +342,11 @@ func draw_board(hovered: String, keyboard_cursor: bool) -> void:
 	if hovered: focus_point = positions[hovered]
 	var playable: bool = b.phase == "active" and not b.actor().enemy and motion.is_empty()
 	var options := b.reachable(points) if playable and not b.actor().moved and (mode.is_empty() or skill_key=="char.rogue.1") else {}
-	_frame_units(positions,focus_point,options,hovered)
+	_frame_units(positions,focus_point,options,hovered,keyboard_cursor)
 	_grid_transform()
 	draw_texture(TERRAIN,Vector2.ZERO)
 	var rows := []
-	if mode == "skill":
+	if mode in ["skill","attack"]:
 		for y in b.grid.bounds.size.y:
 			for x in b.grid.bounds.size.x: rows.append(Vector2i(x,y))
 	elif mode.is_empty():
@@ -281,12 +363,11 @@ func draw_board(hovered: String, keyboard_cursor: bool) -> void:
 	for pos in b.mud.get("area",[]): diamond(center(pos),Color("492a20b0"),0.94)
 	if b.warning.x>=0:
 		for pos in b.Enemies.cross(b,b.warning): diamond(center(pos),Color("dc3832ba"),0.9)
-	if not motion and not intent.is_empty() and intent.action != "end":
-		for pos in intent.get("area",[]): diamond(center(pos),RED,0.91,3)
-		draw_dashed_line(center(b.actor().pos), center(intent.cell), RED, 3, 8)
-		diamond(center(intent.cell), RED, 0.96, 3)
+	_draw_enemy_intent()
 	var attackable := {}
+	var selected_plan := {}
 	if playable:
+		selected_plan = pending if pending else secondary
 		var action := "attack" if mode.is_empty() else mode
 		if not secondary.is_empty():
 			for pos in rows:
@@ -295,11 +376,11 @@ func draw_board(hovered: String, keyboard_cursor: bool) -> void:
 					diamond(center(pos),MINT,0.9,2)
 					for hit in secondary_plan.get("hits",[]):
 						if b.units[hit.id].enemy: attackable[hit.id] = true
-		elif mode == "skill":
-			var skill: Dictionary = CombatCatalog.skills[skill_key]
+		elif mode in ["skill","attack"]:
+			var reach: int = b.actor().reach if mode == "attack" else CombatCatalog.skills[skill_key].reach
 			for pos in rows:
 				var distance := BattleGrid.distance(b.actor().pos,pos)
-				var in_skill_range: bool = distance <= skill.reach and b.grid.visible(b.actor().pos,pos)
+				var in_skill_range: bool = distance <= reach and b.grid.visible(b.actor().pos,pos)
 				if skill_key == "char.ranger.4":
 					var delta: Vector2i = pos - b.actor().pos
 					in_skill_range = in_skill_range and ((delta.x == 0) != (delta.y == 0))
@@ -308,8 +389,9 @@ func draw_board(hovered: String, keyboard_cursor: bool) -> void:
 				if in_skill_range:
 					diamond(center(pos),Color("398bd03b"),0.96)
 					diamond(center(pos),Color("68b9f4bb"),0.94,1.4)
-				var skill_plan := b.preview("skill",pos,[],skill_key)
+				var skill_plan := b.preview(mode,pos,[],skill_key)
 				if skill_plan.ok:
+					if not pending and pos == cursor: selected_plan = skill_plan
 					for hit in skill_plan.get("hits",[]):
 						if b.units[hit.id].enemy: attackable[hit.id] = true
 					if not skill_plan.hits.is_empty(): diamond(center(pos),Color("f36a67cc"),0.92,2.5)
@@ -352,12 +434,14 @@ func draw_board(hovered: String, keyboard_cursor: bool) -> void:
 	_draw_objects(positions,attackable,hovered)
 	_draw_badges(playable)
 	_draw_impact()
+	var hits := _forecast_hits(selected_plan)
 	for id in positions:
-		if b.units[id].hp > 0: _piece_info(b.units[id],positions[id],id == hovered)
+		if b.units[id].hp > 0: _piece_info(b.units[id],positions[id],id == hovered,hits.get(id,{}))
 	for id in positions:
 		if b.units[id].dying > 0: _dying_info(b.units[id],positions[id],id == hovered)
 	drawing_grid = false
 	draw_set_transform(Vector2.ZERO)
+	_draw_chances(hits)
 
 
 func _draw_objects(positions: Dictionary, attackable: Dictionary, hovered: String) -> void:

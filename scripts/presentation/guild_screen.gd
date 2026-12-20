@@ -368,6 +368,7 @@ func _day_panel() -> String:
 				var skill: Dictionary = Catalog.skills[k]
 				var label := "卸下" if k in m.equipped else ("装配" if k in m.learned else "学习")
 				_button("slot_"+str(i+1),60,220+i*54,237,"%d   %s  ·  %s" % [i+1,skill.label,label],k in m.equipped)
+				CombatPanel.icon(self,k,Vector2(80,240+i*54),26,INK if k in m.equipped else MINT)
 				text(315,246+i*54,"Lv.%d   %s" % [skill.level,Skills.TIPS[k]],15,DIM)
 			_button("master",60,510,230,"重置技能   M")
 			text(310,537,"费用 %d 金币，免费初始技能保留" % (m.level*20),16,DIM)
