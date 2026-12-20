@@ -235,6 +235,113 @@ func auto_slots() -> void:
 	check(ui.save_root==root_path,"使用隔离目录")
 
 
+func layer_controls() -> void:
+	ui._home()
+	ui.zoom = 1.5
+	ui._action("single")
+	ui._action("accept")
+	for size in [Vector2i(1920,1080),Vector2i(1440,900)]:
+		if DisplayServer.get_name() != "headless": root.size = size
+		await frame("opening_"+str(size.x))
+		var cells: Dictionary = ui.b.reachable()
+		var hidden := []
+		for cell in cells:
+			for vertex in ui.TILE:
+				if not ui.BOARD_AREA.has_point(ui.center(cell)+vertex*ui.zoom):
+					hidden.append(cell)
+					break
+		check(cells.size()==43 and hidden.is_empty(),"开局完整显示移动格，缺失 "+str(hidden))
+		var framing: Vector2 = ui.board_offset
+		var far_id := "enemy.short_blade.1"
+		point_at(ui._order_rows()[far_id].get_center())
+		await frame("far_enemy_"+str(size.x))
+		var far_feet: Vector2 = ui.center(ui.b.units[far_id].pos)
+		check(ui.SAFE_FEET.grow(1).has_point(far_feet),"行动条可以查看远端敌人")
+		ui._clear_hover()
+		await frame("restore_moves_"+str(size.x))
+		check(ui.board_offset==framing,"结束悬停恢复原移动视野")
+		point_at(ui.center(Vector2i(0,9)),true)
+		check(ui.pending.get("cell")==Vector2i(0,9),"左侧边缘可点选")
+		press(KEY_ESCAPE)
+	var foe: Dictionary = ui.b.units["enemy.short_blade.1"]
+	foe.pos = Vector2i(3,5)
+	ui.b.actor().pos = Vector2i(2,5)
+	ui._reset_cursor()
+	var behind := Vector2i(4,6)
+	for factor in [1.0,1.25,1.5]:
+		ui.zoom = factor
+		ui.queue_redraw()
+		await frame("face_"+str(factor))
+		var face: Vector2 = ui.center(foe.pos)-Vector2(0,38)
+		point_at(face)
+		check(ui.cursor==foe.pos,"指向敌人脸部 "+str(factor))
+		point_at(face,true)
+		check(ui.pending.get("target")==foe.id and ui.pending.get("action")=="attack","点脸普攻 "+str(factor))
+		press(KEY_ESCAPE)
+		point_at(ui.center(behind)+Vector2(29,0),true)
+		check(ui.pending.get("action")=="move" and ui.pending.get("cell")==behind,"仍可点到后格 "+str(factor))
+		press(KEY_ESCAPE)
+	ui.zoom = 1.0
+	ui.b.units["enemy.short_blade.2"].pos = behind
+	press(KEY_1)
+	await frame("two_enemies")
+	point_at(ui.center(foe.pos)-Vector2(0,38),true)
+	check(ui.pending.get("target")==foe.id,"相叠敌人选中前排技能目标")
+	press(KEY_ESCAPE)
+	point_at(ui.center(behind)-Vector2(0,32))
+	check(ui.cursor==behind,"后排上半身仍可选中")
+	var mage: Dictionary = ui.b.units["char.mage"]
+	mage.hp = 0
+	mage.dying = 2
+	mage.pos = Vector2i(6,5)
+	ui.b.actor().pos = Vector2i(6,4)
+	ui._reset_cursor()
+	for factor in [1.0,1.5]:
+		ui.zoom = factor
+		press(KEY_H)
+		await frame("aid_wall_"+str(factor))
+		point_at(ui.center(mage.pos)+ui._dying_rect().get_center(),true)
+		check(ui.pending.get("action")=="aid" and ui.pending.target==mage.id,"墙后倒计时可点选急救")
+		press(KEY_ESCAPE)
+
+
+func field_controls() -> void:
+	var party := BattleSession.Party.new("p7.layers")
+	for action in ["exit","device"]:
+		ui._home()
+		var session := Rescue.new(folder+"/layers")
+		var state := party.state
+		var node := "breakout" if action=="exit" else "final"
+		var battle := Rescue.Fight.new(state,Rescue.Trip.MAPS[node],party.team)
+		session.q.node = node
+		session.state.guild.next = Rescue.Trip.RELIC if action=="exit" else Rescue.Trip.RUINS
+		state.guild.survey = "complete"
+		session.battle = battle
+		ui.rescue = session
+		ui._resume()
+		battle.start()
+		battle.turn = battle.order.find("char.ranger")
+		battle.ap = 3
+		battle.trip = {"supplies":{},"box":true}
+		if action=="device":
+			battle._add_unit(battle.encounter.waves[1][0])
+			for story in Rescue.Trip.ARCHIVES: state.applied_settlement_ids.append(story)
+			battle.warning = Vector2i(1,4)
+			battle.actor().pos = Vector2i(4,4)
+		else: battle.actor().pos = Vector2i(1,4)
+		ui._reset_cursor()
+		await frame("four_skills_"+action)
+		check(not ui.buttons.slot_4.intersects(ui.buttons.finish),"第四技能不遮挡 "+action)
+		if action=="device":
+			check(ui.WARNING_RECT.end.y < ui.BOARD_AREA.position.y and not ui.WARNING_RECT.intersects(ui.buttons.battle_menu),"震荡预警独占顶栏区域")
+			check(ui.font.get_string_size(ui.WARNING_TEXT,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<=ui.WARNING_RECT.size.x,"震荡预警文字完整")
+		point_at(ui.buttons.finish.get_center(),true)
+		check(ui.pending.get("action")==action,"关卡按钮可进入确认 "+action)
+		press(KEY_ESCAPE)
+		await click_button("slot_4")
+		check(ui.mode=="skill" and ui.skill_key==battle.actor().equipped[3],"仍可选择第四技能 "+action)
+
+
 func _run() -> void:
 	config()
 	ui = load("res://scenes/forest_opening.tscn").instantiate()
@@ -386,6 +493,8 @@ func _run() -> void:
 	check(ui._clues().is_empty(),"尚未出发不显示委托二结算")
 	if ui.page=="tutorial": press(KEY_ENTER)
 	auto_slots()
+	await layer_controls()
+	await field_controls()
 	ui.queue_free()
 	await create_timer(0.22).timeout
 	print("P7 checks=",checks," failed=",failures)

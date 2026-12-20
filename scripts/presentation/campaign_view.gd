@@ -11,7 +11,6 @@ func _draw() -> void:
 			else:
 				text(32,106,"F1 手册    P 暂停    滚轮缩放" if rescue else "P 暂停    滚轮缩放",17,PAPER)
 				if motion: text(40,583,"Z 跳过动画",18,GOLD)
-				elif b.warning.x >= 0: text(40,583,"震荡预警  ·  下次首领行动时命中叹号格",20,GOLD)
 				elif rescue and rescue.current_node()=="opening" and b.phase=="active" and "opening" not in rescue.notes.done:
 					var hint := ""
 					for k in ["move","attack","end"]:

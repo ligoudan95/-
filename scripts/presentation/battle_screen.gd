@@ -15,6 +15,8 @@ const KEYS := {"accept": KEY_ENTER, "cancel": KEY_ESCAPE, "end": KEY_SPACE,
 const MOVES := {"right": Vector2i.RIGHT, "left": Vector2i.LEFT, "up": Vector2i.UP, "down": Vector2i.DOWN}
 const SIDEBAR := Rect2(928,92,328,606)
 const ORDER_LIMIT := 7
+const WARNING_RECT := Rect2(795,18,313,40)
+const WARNING_TEXT := "震荡预警  ·  首领下次行动将攻击叹号格"
 const FOOTER := Rect2(24,608,888,90)
 var keyboard_cursor := false
 var buttons := {}
@@ -118,12 +120,7 @@ func _input(event: InputEvent) -> void:
 			return
 		if _board_blocked() or b.phase != "active" or b.actor().enemy:
 			return
-		var cell := cell_at(mouse)
-		# Keep the center of the walkable tile behind a sprite clickable.
-		var tile_center := mouse.distance_to(center(cell)) <= 9.0
-		for target in b.living(true):
-			if mode != "aid" and not tile_center and Rect2(center(target.pos) - Vector2(15,45),Vector2(30,45)).has_point(mouse):
-				cell = target.pos
+		var cell := _mouse_cell(mouse)
 		if not b.grid.bounds.has_point(cell):
 			return
 		if pending.is_empty():
@@ -131,6 +128,24 @@ func _input(event: InputEvent) -> void:
 			cursor = cell
 		if clicked and cursor == cell and pending.get("action") != "end":
 			_action("accept")
+
+
+func _mouse_cell(at: Vector2) -> Vector2i:
+	var cell := cell_at(at)
+	# 路线、援助和技能第二次选格需要直接点地面或队友。
+	if mode == "aid" or skill_key == "char.priest.1":
+		for u in b.units.values():
+			if u.dying > 0 and _dying_rect().has_point(at-center(u.pos)): return u.pos
+	if manual or secondary or (not mode.is_empty() and not Skills.is_attack_skill(skill_key)):
+		return cell
+	var front_y := -INF
+	for target in b.units.values():
+		if target.hp <= 0: continue
+		var feet := center(target.pos)
+		if feet.y > front_y and _on_piece(target,at-feet):
+			front_y = feet.y
+			cell = target.pos if target.enemy else cell_at(at)
+	return cell
 
 
 func _action(key: String) -> void:
@@ -363,6 +378,9 @@ func _draw() -> void:
 		text(460,47,"清除剩余敌人" if lesson == "" else "教学  ·  使用" + Catalog.skills[lesson].label + "  [1]",17,GOLD)
 	else:
 		text(474,47,"击败吞噬者  ·  召唤 %d/%d" % [b.summon_clock,2 if b.summons and b.units["enemy.ruin_devourer"].hp < 65 else 3] if b.units.has("enemy.ruin_devourer") else "击败全部敌人    %d / 3" % (3-b.living(true).size()),18,GOLD)
+	if b.warning.x >= 0:
+		draw_rect(WARNING_RECT,Color("612f32"))
+		text(WARNING_RECT.position.x,44,WARNING_TEXT,16,GOLD,WARNING_RECT.size.x)
 	_settings_button()
 	_sidebar(rows,hovered)
 	_footer()
@@ -535,16 +553,20 @@ func _footer() -> void:
 					if other.dying: hint += "   濒死 %d" % other.dying
 					if other.enemy: hint += "   " + Catalog.enemies[other.template].special.left(18)
 				else:
-					hint = "选空格移动，选敌人普攻。Enter 确认，Esc 取消。"
+					hint = "选空格移动，选敌人普攻。"
+					if b.encounter.starts.is_empty(): hint += "Enter 确认，Esc 取消。"
+				var interaction := ""
+				if not b.encounter.exits.is_empty(): interaction = "撤离"
+				elif b.encounter.device.x >= 0 and b.trip.get("box",false) and Rescue.Trip.understood(b.campaign): interaction = "装置"
+				var spacing := 110 if interaction else 135
 				for i in u.equipped.size():
 					var k: String = u.equipped[i]
 					var skill: Dictionary = Catalog.skills[k]
-					_button("slot_"+str(i+1),357+i*135,614,129,"%d  %s" % [i+1,skill.label],Skills.skill_error(b,u,k).is_empty())
+					_button("slot_"+str(i+1),357+i*spacing,614,spacing-6,"%d  %s" % [i+1,skill.label],Skills.skill_error(b,u,k).is_empty())
 				if not b.encounter.starts.is_empty():
 					_button("cage0",345,656,101,"生命 J ×%d" % b.trip.supplies.get("item.health",0))
 					_button("cage1",452,656,101,"魔力 K ×%d" % b.trip.supplies.get("item.mana",0))
-					if not b.encounter.exits.is_empty(): _button("finish",798,614,94,"撤离 F")
-					elif b.encounter.device.x >= 0 and b.trip.get("box",false) and Rescue.Trip.understood(b.campaign): _button("finish",798,614,94,"装置 F")
+					if interaction: _button("finish",798,614,94,interaction)
 				elif not b.encounter.boss_id.is_empty() and not rescue.battle.freed:
 					_button("cage0",497,614,119,"开锁 J")
 					_button("cage1",624,614,119,"破门 K")
@@ -554,12 +576,15 @@ func _footer() -> void:
 				_button("end",768,656,123,"结束 Space")
 				if b.training and (id.is_empty() or id==u.id): hint = "点击技能或按 1–4 选招，选空格移动，选敌人普攻。"
 				if u.equipped.is_empty(): hint = "未装配技能，可使用普攻。"
-				if b.warning.x>=0: hint = "震荡预警！下次首领行动时攻击叹号标记格。"
 	text(44,643,title,16 if title.length() > 17 else 19,PAPER)
 	var tip := hint if message.is_empty() else message
-	if not b.encounter.starts.is_empty() and b.phase == "active" and not b.actor().enemy and pending.is_empty() and mode.is_empty() and not manual:
-		if tip.length() > 19: tip = tip.left(18) + "…"
-	text(48,679,tip,17 if tip.length()<31 else 15,DIM if message.is_empty() else GOLD)
+	var tip_size := 17 if tip.length()<31 else 15
+	var right := FOOTER.end.x
+	for rect in buttons.values():
+		if rect.position.y <= 679 and rect.end.y >= 662:
+			right = minf(right,rect.position.x)
+	var color := DIM if message.is_empty() else GOLD
+	draw_string(font,Vector2(48,679),tip,HORIZONTAL_ALIGNMENT_LEFT,right-48-12,tip_size,color)
 
 
 func _modal() -> void:

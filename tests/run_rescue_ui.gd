@@ -71,7 +71,11 @@ func _target(cell: Vector2i) -> void:
 			var previous: float = screen.zoom
 			screen._input(wheel)
 			if screen.zoom >= previous: break
-		_click(screen.center(cell))
+		# 密集站位下脚点可能被另一名敌人的脸盖住，点击目标可见的上半身。
+		var id: String = screen.b.occupied().get(cell,"")
+		var at: Vector2 = screen.center(cell)
+		if id and screen.b.units[id].enemy: at.y -= 32
+		_click(at)
 		return
 	var d: Vector2i = cell-screen.cursor
 	for i in absi(d.x): _key(KEY_RIGHT if d.x>0 else KEY_LEFT)
@@ -114,7 +118,7 @@ func _combat() -> bool:
 			if plan.action == "aid": _key(KEY_H)
 			if plan.action == "end": _key(KEY_SPACE)
 			else: _target(plan.cell)
-			if screen.pending.get("action") != plan.action:
+			if screen.pending.get("action") != plan.action or (plan.action != "end" and screen.pending.get("cell") != plan.cell):
 				print("Unexpected preview ",plan,screen.message,screen.pending)
 				return false
 			_key(KEY_ENTER)

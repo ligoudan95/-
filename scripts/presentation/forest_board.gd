@@ -27,6 +27,7 @@ var zoom := 1.5
 var board_offset := Vector2.ZERO
 # 给角色头顶的行动指针、脚下光圈和两侧边界留出空间。
 const SAFE_FEET := Rect2(42,184,844,394)
+const BOARD_AREA := Rect2(0,76,928,532)
 const PIVOT := Vector2(466,360)
 const LOGICAL_SIZE := Vector2(1280,720)
 var font := SystemFont.new()
@@ -38,7 +39,7 @@ func center(cell: Vector2i) -> Vector2:
 	return board_offset + PIVOT + (project_cell(cell) - PIVOT) * zoom
 
 
-func _frame_units(positions: Dictionary, focus_point: Vector2) -> void:
+func _frame_units(positions: Dictionary, focus_point: Vector2, options: Dictionary, hovered: String) -> void:
 	# 优先保留当前构图。能同时容纳全队时，平移到足以露出最边缘血条的位置。
 	var focus_feet := PIVOT + (focus_point - PIVOT) * zoom
 	var near := SAFE_FEET.position - focus_feet
@@ -47,8 +48,19 @@ func _frame_units(positions: Dictionary, focus_point: Vector2) -> void:
 		var feet: Vector2 = PIVOT + (point - PIVOT) * zoom
 		near = near.max(Vector2(32,146) - feet)
 		far = far.min(Vector2(896,594) - feet)
-	# 放大后两端无法同时容纳时，先保住头顶信息，再确保焦点在可视区。
 	var candidate := Vector2.ZERO.clamp(near,far.max(near))
+	# 先容纳整个移动范围，再保证键盘光标或行动条悬停对象可见。
+	if options:
+		var margin := Vector2(40,20)*zoom + Vector2(4,4)
+		var bounds := Rect2(project_cell(b.actor().pos),Vector2.ZERO)
+		for cell in options: bounds = bounds.expand(project_cell(cell))
+		var first := PIVOT + (bounds.position-PIVOT)*zoom
+		var last := PIVOT + (bounds.end-PIVOT)*zoom
+		var lower := BOARD_AREA.position+margin-first
+		var upper := BOARD_AREA.end-margin-last
+		candidate = candidate.clamp(lower,upper.max(lower))
+	# 播放动作时沿用确认前的视野，避免移动格消失的瞬间镜头跳回原点。
+	if motion and not hovered: candidate = board_offset
 	board_offset = candidate.clamp(SAFE_FEET.position-focus_feet,SAFE_FEET.end-focus_feet)
 
 
@@ -87,6 +99,8 @@ func diamond(p: Vector2, color: Color, scale_factor := 1.0, line := 0.0) -> void
 const BACKDROP := preload("res://data/ui/forest.png")
 const TERRAIN := preload("res://data/ui/terrain.png")
 const PIECES := preload("res://data/ui/pieces.png")
+const PIECE_RECT := Rect2(-40,-60,80,72)
+var piece_mask := BitMap.new()
 const CombatCatalog := preload("res://scripts/domain/character_progression.gd").CATALOG
 const PIECE_IDS := ["char.guard","char.mage","char.rogue","char.ranger","char.priest",
 	"enemy.short_blade","enemy.slinger","enemy.shaman","enemy.raider","enemy.crossbow_elite",
@@ -135,6 +149,21 @@ func _acting(u: Dictionary) -> bool:
 	return b.phase == "active" and u.id == motion.get("actor",b.actor().id)
 
 
+func _piece_source(u: Dictionary) -> Rect2:
+	var index := maxi(0,PIECE_IDS.find(u.template))
+	return Rect2(Vector2(index*PIECE_RECT.size.x,0),PIECE_RECT.size)
+
+
+func _on_piece(u: Dictionary, delta: Vector2) -> bool:
+	# 与绘制共用贴图、朝向和固定大小，透明部分仍可点到后方地面。
+	delta.x *= u.facing
+	if not PIECE_RECT.has_point(delta): return false
+	var pixel := _piece_source(u).position + delta - PIECE_RECT.position
+	if piece_mask.get_size() == Vector2i.ZERO:
+		piece_mask.create_from_image_alpha(PIECES.get_image())
+	return piece_mask.get_bit(int(pixel.x),int(pixel.y))
+
+
 func _piece(u: Dictionary, p: Vector2, attackable: bool, hovered: bool) -> void:
 	var accent := RED if u.enemy else MINT
 	_grid_transform(p,1,true)
@@ -144,17 +173,15 @@ func _piece(u: Dictionary, p: Vector2, attackable: bool, hovered: bool) -> void:
 		diamond(Vector2.ZERO,GOLD,0.97,3)
 	if u.hp <= 0:
 		diamond(Vector2.ZERO,Color("782e33"),0.9)
-		text(-32,5,"濒死%d" % u.dying,13,Color.WHITE,64)
 	else:
 		var active := _acting(u)
 		diamond(Vector2.ZERO,INK,0.64)
 		diamond(Vector2.ZERO,GOLD if active else accent,0.62,2)
 		# 朝向只翻转角色图像，血条、文字和指针保持正向。
 		_grid_transform(p,u.facing,true)
-		var source := Rect2(80*maxi(0,PIECE_IDS.find(u.template)),0,80,72)
 		var tint := Color("ff7777") if attackable and u.enemy else Color.WHITE
 		if hovered: tint *= Color(1.45,1.45,1.45)
-		draw_texture_rect_region(PIECES,Rect2(-40,-60,80,72),source,tint)
+		draw_texture_rect_region(PIECES,PIECE_RECT,_piece_source(u),tint)
 	_grid_transform()
 
 
@@ -174,6 +201,22 @@ func _piece_info(u: Dictionary, p: Vector2, hovered: bool) -> void:
 		poly([-14,-98,14,-98,0,-69],INK)
 		poly([-10,-96,10,-96,0,-74],cursor_color)
 		draw_polyline(PackedVector2Array([Vector2(-10,-96),Vector2(0,-74),Vector2(10,-96)]),Color.WHITE,2.5,true)
+	_grid_transform()
+
+
+func _dying_rect() -> Rect2:
+	# 同列前排的血条始于 40 * zoom - 67，倒计时放在它的上沿。
+	return Rect2(-22,40*zoom-93,44,20)
+
+
+func _dying_info(u: Dictionary, p: Vector2, hovered: bool) -> void:
+	_grid_transform(p,1,true)
+	var rect := _dying_rect()
+	var border := GOLD if hovered else RED
+	poly([-5,rect.end.y,5,rect.end.y,0,rect.end.y+5],border)
+	draw_rect(rect,Color("652735"))
+	draw_rect(rect,border,false,1.5)
+	text(rect.position.x,rect.position.y+15,"濒死%d" % u.dying,14,Color.WHITE,rect.size.x)
 	_grid_transform()
 
 
@@ -215,11 +258,11 @@ func draw_board(hovered: String, keyboard_cursor: bool) -> void:
 	var focus_point: Vector2 = positions.get(focus_id,project_cell(cursor))
 	if keyboard_cursor and not motion: focus_point = project_cell(cursor)
 	if hovered: focus_point = positions[hovered]
-	_frame_units(positions,focus_point)
-	_grid_transform()
-	draw_texture(TERRAIN,Vector2.ZERO)
 	var playable: bool = b.phase == "active" and not b.actor().enemy and motion.is_empty()
 	var options := b.reachable(points) if playable and not b.actor().moved and (mode.is_empty() or skill_key=="char.rogue.1") else {}
+	_frame_units(positions,focus_point,options,hovered)
+	_grid_transform()
+	draw_texture(TERRAIN,Vector2.ZERO)
 	var rows := []
 	if mode == "skill":
 		for y in b.grid.bounds.size.y:
@@ -311,6 +354,8 @@ func draw_board(hovered: String, keyboard_cursor: bool) -> void:
 	_draw_impact()
 	for id in positions:
 		if b.units[id].hp > 0: _piece_info(b.units[id],positions[id],id == hovered)
+	for id in positions:
+		if b.units[id].dying > 0: _dying_info(b.units[id],positions[id],id == hovered)
 	drawing_grid = false
 	draw_set_transform(Vector2.ZERO)
 
