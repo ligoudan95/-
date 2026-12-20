@@ -80,13 +80,24 @@ static func absorb(b, t: Dictionary, hit: int) -> int:
 	return hit
 
 
+static func is_attack_skill(key: String) -> bool:
+	return CATALOG.skills.has(key) and (CATALOG.skills[key].base > 0 or key in MARKS)
+
+
+static func ap_cost(key: String, surcharge := 0) -> int:
+	if not CATALOG.skills.has(key): return 0
+	return (2 if is_attack_skill(key) else CATALOG.skills[key].ap) + surcharge
+
+
 static func skill_error(b, u: Dictionary, key: String) -> String:
 	if not CATALOG.skills.has(key) or not u.learned.has(key) or not u.equipped.has(key):
 		return "未装配此技能"
 	var s: Dictionary = CATALOG.skills[key]
 	if key in u.spent: return "本场已经施放过此技能"
 	if key in u.casts: return "本回合已施放过此技能"
-	if b.ap < s.ap + int(u.effects.has("screech")): return "行动点不足"
+	var attack_skill := is_attack_skill(key)
+	if attack_skill and u.attacked: return "本回合已攻击"
+	if b.ap < ap_cost(key,int(u.effects.has("screech"))): return "行动点不足"
 	if u.mp < s.mp: return "魔力不足"
 	return ""
 
@@ -138,9 +149,12 @@ static func prepare(b, p: Dictionary, key: String) -> Dictionary:
 	var cells: Dictionary = b.occupied()
 	var t: Dictionary = b.units.get(cells.get(cell,""), {})
 	var distance := BattleGrid.distance(u.pos,cell)
-	p.merge({"skill":key,"label":s.label,"mp":s.mp,"cost":s.ap + int(u.effects.has("screech")),
-		"area":[cell],"hits":[],"heals":{}},true)
+	var attack_skill := is_attack_skill(key)
+	p.merge({"skill":key,"label":s.label,"mp":s.mp,
+		"cost":ap_cost(key,int(u.effects.has("screech"))),
+		"attack":attack_skill,"area":[cell],"hits":[],"heals":{}},true)
 	if key == "char.rogue.2":
+		if u.moved: return invalid("本回合已移动")
 		p.route = b.grid.via(u.pos, [cell], cells, 2)
 		return p if not p.route.is_empty() else invalid("请选择两步内可达的空格")
 	if not b.grid.visible(u.pos, cell): return invalid("目标在墙后或越界")
@@ -211,6 +225,7 @@ static func prepare(b, p: Dictionary, key: String) -> Dictionary:
 				if hit.loss == t.hp: cells.erase(cell)
 				p.exit_path = b.grid.via(u.pos,p.via,cells,p.exit_limit)
 				if p.exit_path.is_empty(): return invalid("退出格不可达")
+				if u.moved: return invalid("本回合已移动")
 				p.kill_required = p.exit_path.has(cell)
 		if key == "char.priest.5" and hit.mark:
 			var pos: Vector2i = u.pos if p.via.is_empty() else p.via.back()

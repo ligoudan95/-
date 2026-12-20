@@ -45,6 +45,9 @@ func config() -> void:
 	var file := folder+"/settings.json"
 	var pref := Settings.new(file)
 	check(pref.edit.size()==8 and not pref.damaged,"无配置使用默认")
+	check(pref.label("size") == "1920 × 1080","默认分辨率保持 1920 × 1080")
+	check(Settings.resolution(4,Vector2i(2560,1440)) == Vector2i(2560,1440),"自适应分辨率跟随屏幕")
+	check(Settings.resolution(4) == Settings.SIZES.back(),"无法取得屏幕尺寸时回退")
 	for key in Settings.OPTIONS: pref.adjust(key,1)
 	check(pref.apply() and Settings.new(file).saved == pref.edit,"八项持久化")
 	var f := FileAccess.open(file,FileAccess.WRITE)
@@ -104,6 +107,73 @@ func menu_boundaries() -> void:
 	press(KEY_C)
 
 
+func point_at(pos: Vector2, click := false) -> void:
+	var event: InputEventMouse = InputEventMouseButton.new() if click else InputEventMouseMotion.new()
+	event.position = ui.get_global_transform_with_canvas() * pos
+	if click:
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = true
+	ui._input(event)
+
+
+func click_button(key: String) -> void:
+	await frame("button_"+key)
+	check(ui.buttons.has(key),"可点击按钮 "+key)
+	if ui.buttons.has(key): point_at(ui.buttons[key].get_center(),true)
+
+
+func battle_controls() -> void:
+	var rev: int = ui.b.revision
+	var cursor: Vector2i = ui.cursor
+	await frame("battle_controls")
+	for key in ["slot","save","load","log"]: check(not ui.buttons.has(key),"顶栏收起 "+key)
+	var rows: Dictionary = ui._order_rows()
+	for id in rows:
+		point_at(rows[id].get_center())
+		check(ui._hovered_unit(rows)==id,"行动顺序对应 "+id)
+	var foe: Dictionary = ui.b.units["enemy.short_blade.1"]
+	var original: Vector2i = foe.pos
+	foe.pos = Vector2i(11,9)
+	point_at(rows[foe.id].get_center())
+	await frame("edge_hover")
+	check(ui.center(foe.pos).y >= ui.SAFE_FEET.position.y and ui.cell_at(ui.center(foe.pos))==foe.pos,"边距与格子坐标同步")
+	foe.pos = original
+	foe.hp = 0
+	check(ui._hovered_unit(rows)=="","离场单位不高亮")
+	foe.hp = foe.max_hp
+	point_at(Vector2(945,326),true)
+	check(ui.cursor==cursor and ui.pending.is_empty(),"点击侧栏不穿透棋盘")
+	ui._clear_hover()
+	check(ui._hovered_unit(rows)=="","移出取消高亮")
+	await click_button("battle_menu")
+	point_at(rows.values()[0].get_center())
+	check(ui.page=="battle_menu" and ui._hovered_unit(rows)=="","菜单遮挡行动顺序")
+	await click_button("settings")
+	check(ui.page=="settings","进入游戏设置")
+	press(KEY_ESCAPE)
+	check(ui.page=="battle_menu","取消设置返回战斗菜单")
+	await click_button("slot")
+	check(ui.page=="battle_menu" and ui.slot==2,"切换槽位后菜单保留")
+	await click_button("save")
+	check(ui.prompt=="save","菜单保护槽位中的已有进度")
+	await click_button("accept")
+	check(ui.page=="" and ui.message.contains("已保存") and ui.rescue.saves.has_slot_files(2),"战斗菜单写入手动槽")
+	await click_button("battle_menu")
+	await click_button("load")
+	check(ui.prompt=="load","读取保留确认步骤")
+	press(KEY_ESCAPE)
+	await click_button("battle_menu")
+	await click_button("log")
+	check(ui.page=="journal" and ui.log_tab==0,"战斗菜单打开本场战报")
+	press(KEY_ESCAPE)
+	await click_button("battle_menu")
+	await frame("battle_menu")
+	point_at(ui.center(Vector2i(3,6)),true)
+	check(ui.page=="" and ui.pending.is_empty() and ui.cursor==cursor and ui.b.revision==rev,"点空白只收起菜单")
+	press(KEY_C)
+	press(KEY_C)
+
+
 func attack_feedback() -> void:
 	var target: Dictionary = ui.b.units["enemy.short_blade.2"]
 	target.pos = Vector2i(3,6)
@@ -119,9 +189,18 @@ func attack_feedback() -> void:
 				break
 		ui.b.campaign.random_streams.clear()
 		var result: Dictionary = ui._perform(ui.b.preview("attack",target.pos))
+		check(result.ok,"合法的攻击预览")
+		if not result.ok: return
 		check(result.hit==hit and ui.motion.missed!=hit and (target.id in ui.motion.struck)==hit,"受击反馈与命中结果一致")
 		press(KEY_Z)
 		check(target.hp==before-result.loss,"跳过表现保留扣血结果")
+		if not hit:
+			# 每回合只能攻击一次，让其余单位等待，下一轮再验证命中。
+			var round_number: int = ui.b.round_number
+			for i in ui.b.order.size():
+				check(ui.b.execute(ui.b.preview("end"),ui.b.actor().enemy).ok,"切换行动角色")
+			check(ui.b.round_number==round_number+1,"进入下一轮")
+			ui._reset_cursor()
 
 
 func auto_slots() -> void:
@@ -219,9 +298,14 @@ func _run() -> void:
 	press(KEY_F1)
 	check(ui.page=="guide" and "opening" not in ui.rescue.notes.done,"关闭不代做")
 	press(KEY_ESCAPE)
+	await battle_controls()
 	var step: Vector2i = ui.b.reachable([]).keys()[0]
 	ui.cursor = step
 	press(KEY_ENTER)
+	await click_button("battle_menu")
+	await click_button("save")
+	check(ui.page=="battle_menu" and ui.notice and ui.pending.action=="move","菜单拒绝预览中存档")
+	press(KEY_ESCAPE)
 	press(KEY_P)
 	press(KEY_DOWN)
 	press(KEY_ENTER)
@@ -240,6 +324,7 @@ func _run() -> void:
 	check(ui.motion.is_empty(),"跳过动画")
 	press(KEY_C)
 	press(KEY_S,true)
+	if ui.prompt=="save": press(KEY_ENTER)
 	press(KEY_L,true)
 	press(KEY_ENTER)
 	check("move" in ui.rescue.notes.done and ui.page=="","教学与读档")
@@ -249,6 +334,12 @@ func _run() -> void:
 		press(KEY_ENTER)
 	check(ui.b.actor().enemy,"到达敌方行动")
 	rev = ui.b.revision
+	await click_button("battle_menu")
+	ui._process(3)
+	check(ui.b.revision==rev,"战斗菜单冻结敌方行动")
+	await click_button("save")
+	check(ui.page=="battle_menu" and not ui.notice.is_empty(),"敌方回合禁止保存")
+	press(KEY_ESCAPE)
 	press(KEY_P)
 	ui._process(3)
 	check(ui.b.revision==rev,"暂停冻结敌人")

@@ -151,11 +151,14 @@ func test_breakout() -> void:
 			var leave := b.preview("exit",b.actor().pos)
 			if leave.ok: plan = leave
 			elif b.living(true).is_empty():
-				var routes := b.grid.paths(b.actor().pos,b.occupied(),120)
-				for pos in b.encounter.exits:
-					if not routes.has(pos) or routes[pos].is_empty(): continue
-					plan = b.preview("move",routes[pos][mini(routes[pos].size(),b.budget(b.actor()))-1])
-					break
+				if b.actor().moved:
+					plan = b.preview("end")
+				else:
+					var routes := b.grid.paths(b.actor().pos,b.occupied(),120)
+					for pos in b.encounter.exits:
+						if not routes.has(pos) or routes[pos].is_empty(): continue
+						plan = b.preview("move",routes[pos][mini(routes[pos].size(),b.budget(b.actor()))-1])
+						break
 		assert_true(b.execute(plan,b.actor().enemy).ok)
 		if b.escaped.size() == 1 and not saved:
 			saved = true

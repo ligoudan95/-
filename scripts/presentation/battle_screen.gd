@@ -1,5 +1,6 @@
 extends ForestBoard
 
+const Glyph = preload("res://scripts/presentation/symbols.gd")
 const PAPER := Color("f7f1db")
 const DIM := Color("b4c6c5")
 const PANEL := Color("172b34")
@@ -12,6 +13,10 @@ const KEYS := {"accept": KEY_ENTER, "cancel": KEY_ESCAPE, "end": KEY_SPACE,
 	"aid":KEY_H,"train":KEY_T,"party":KEY_Q,"next":KEY_E,"retry_auto":KEY_F5,"guide":KEY_F1,"skip_fx":KEY_Z,"master":KEY_M,"level":KEY_U,
 	"quest":KEY_N,"resume":KEY_O,"cage0":KEY_J,"cage1":KEY_K,"cage2":KEY_I}
 const MOVES := {"right": Vector2i.RIGHT, "left": Vector2i.LEFT, "up": Vector2i.UP, "down": Vector2i.DOWN}
+const SIDEBAR := Rect2(928,92,328,606)
+const ORDER_LIMIT := 7
+const FOOTER := Rect2(24,608,888,90)
+var keyboard_cursor := false
 var buttons := {}
 var slot := 1
 var message := ""
@@ -19,10 +24,12 @@ var overlay := ""
 var delay := 0.0
 var log_offset := 0
 var mouse := Vector2(-1,-1)
+var button_hint_regex := RegEx.new()
 
 
 func _ready() -> void:
 	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "SimHei"])
+	button_hint_regex.compile("(?<![A-Za-z0-9])(?:Ctrl\\+[A-Za-z]|Enter|Esc|Space|Tab|Backspace|F[1-9]|[A-Z])(?=$|\\s|×)")
 	for key in KEYS:
 		var action: String = "battle_" + key
 		if InputMap.has_action(action):
@@ -33,15 +40,24 @@ func _ready() -> void:
 		event.ctrl_pressed = key in ["save", "load"]
 		InputMap.action_add_event(action, event)
 	get_viewport().size_changed.connect(_layout)
+	get_window().mouse_exited.connect(_clear_hover)
+	get_window().focus_exited.connect(_clear_hover)
 	_layout()
 	_reset_cursor()
 
 
 func _layout() -> void:
-	position = (get_viewport_rect().size - size) * 0.5
+	_layout_for_viewport(get_viewport_rect().size)
+
+
+func _layout_for_viewport(viewport_size: Vector2) -> void:
+	var factor := minf(viewport_size.x / LOGICAL_SIZE.x, viewport_size.y / LOGICAL_SIZE.y)
+	scale = Vector2.ONE * factor
+	position = (viewport_size - LOGICAL_SIZE * factor) * 0.5
 
 
 func _reset_cursor() -> void:
+	keyboard_cursor = false
 	cursor = b.actor().pos
 	pending.clear()
 	points.clear()
@@ -55,6 +71,7 @@ func _reset_cursor() -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_feedback(delta)
 	if not overlay.is_empty() or b.phase != "active" or not b.actor().enemy:
 		return
 	delay -= delta
@@ -64,8 +81,17 @@ func _process(delta: float) -> void:
 		_reset_cursor()
 
 
-func _board_blocked() -> bool:
+func _battle_modal_open() -> bool:
 	return not overlay.is_empty()
+
+
+func _board_blocked() -> bool:
+	return _battle_modal_open() or not motion.is_empty()
+
+
+func _clear_hover() -> void:
+	mouse = Vector2(-1,-1)
+	queue_redraw()
 
 
 func _input(event: InputEvent) -> void:
@@ -88,6 +114,8 @@ func _input(event: InputEvent) -> void:
 				if clicked:
 					_action(key)
 				return
+		if SIDEBAR.has_point(mouse) or FOOTER.has_point(mouse) or mouse.y < 76:
+			return
 		if _board_blocked() or b.phase != "active" or b.actor().enemy:
 			return
 		var cell := cell_at(mouse)
@@ -99,6 +127,7 @@ func _input(event: InputEvent) -> void:
 		if not b.grid.bounds.has_point(cell):
 			return
 		if pending.is_empty():
+			keyboard_cursor = false
 			cursor = cell
 		if clicked and cursor == cell and pending.get("action") != "end":
 			_action("accept")
@@ -179,6 +208,7 @@ func _action(key: String) -> void:
 	if key in MOVES:
 		var next: Vector2i = cursor + MOVES[key]
 		if b.grid.bounds.has_point(next):
+			keyboard_cursor = true
 			cursor = next
 	elif key.begins_with("slot_") or key == "aid":
 		var u := b.actor()
@@ -211,6 +241,9 @@ func _action(key: String) -> void:
 				message = ""
 				break
 	elif key == "path":
+		if b.actor().moved:
+			message = "本回合已移动"
+			return
 		secondary.clear()
 		skill_key = ""
 		mode = ""
@@ -251,7 +284,16 @@ func _save() -> void:
 	message = "已保存到槽位 %d" % slot if result.ok else "写入失败，原存档已保留"
 
 
+func _clean_button_label(key: String, label: String) -> String:
+	if key.begins_with("slot_"):
+		var slot_number := key.trim_prefix("slot_")
+		if label.begins_with(slot_number + "  "):
+			label = label.trim_prefix(slot_number).strip_edges()
+	return button_hint_regex.sub(label, "", true).replace("  ", " ").strip_edges()
+
+
 func _button(key: String, x: int, y: int, w: int, label: String, primary := false) -> void:
+	label = _clean_button_label(key,label)
 	var rect := Rect2(x,y,w,40)
 	buttons[key] = rect
 	var color := GOLD if primary else EDGE
@@ -259,9 +301,37 @@ func _button(key: String, x: int, y: int, w: int, label: String, primary := fals
 	text(x,y+27,label,18 if w>=140 else 16,INK if primary else PAPER,w)
 
 
+# 行动顺序会随回合滚动，命中检测与绘制共用同一组行。
+func _order_index() -> int:
+	return b.order.find(motion.actor) if motion and motion.actor in b.order else b.turn
+
+
+func _order_rows() -> Dictionary:
+	var rows := {}
+	var first := clampi(_order_index()-2,0,maxi(0,b.order.size()-ORDER_LIMIT))
+	for i in range(first,mini(first+ORDER_LIMIT,b.order.size())):
+		rows[b.order[i]] = Rect2(940,150+(i-first)*43,304,41)
+	return rows
+
+
+func _hovered_unit(rows: Dictionary) -> String:
+	if not SIDEBAR.has_point(mouse) or _battle_modal_open(): return ""
+	for id in rows:
+		var u: Dictionary = b.units[id]
+		if rows[id].has_point(mouse) and (u.hp > 0 or u.dying > 0): return id
+	return ""
+
+
+func _settings_button(opened := false) -> void:
+	_button("battle_menu",1124,18,131,"设置",opened)
+	Glyph.draw(self,"settings",Vector2(1137,26),INK if opened else GOLD)
+
+
 func _draw() -> void:
 	buttons.clear()
-	draw_board()
+	var rows := _order_rows()
+	var hovered := _hovered_unit(rows)
+	draw_board(hovered,keyboard_cursor)
 	draw_rect(Rect2(0,0,1280,76),INK)
 	draw_line(Vector2(24,75),Vector2(1256,75),EDGE,1)
 	diamond(Vector2(44,38),GOLD,0.52,2)
@@ -293,11 +363,8 @@ func _draw() -> void:
 		text(460,47,"清除剩余敌人" if lesson == "" else "教学  ·  使用" + Catalog.skills[lesson].label + "  [1]",17,GOLD)
 	else:
 		text(474,47,"击败吞噬者  ·  召唤 %d/%d" % [b.summon_clock,2 if b.summons and b.units["enemy.ruin_devourer"].hp < 65 else 3] if b.units.has("enemy.ruin_devourer") else "击败全部敌人    %d / 3" % (3-b.living(true).size()),18,GOLD)
-	_button("slot",749,18,100,"槽位 %d   C" % slot)
-	_button("save",858,18,124,"保存  Ctrl+S")
-	_button("load",991,18,124,"读取  Ctrl+L")
-	_button("log",1124,18,131,"战报  Tab")
-	_sidebar()
+	_settings_button()
+	_sidebar(rows,hovered)
 	_footer()
 	if overlay == "training":
 		_training_room()
@@ -305,22 +372,25 @@ func _draw() -> void:
 		_modal()
 
 
-func _sidebar() -> void:
-	draw_rect(Rect2(928,92,328,606),PANEL)
-	draw_rect(Rect2(928,92,328,606),EDGE,false,1)
+func _sidebar(rows: Dictionary, hovered: String) -> void:
+	draw_rect(SIDEBAR,PANEL)
+	draw_rect(SIDEBAR,EDGE,false,1)
 	var titles := {"deployment":"战前部署", "active":"第 %02d 轮" % b.round_number,
 		"victory":"战斗胜利", "defeat":"全员倒地", "abandoned":"已放弃战斗"}
 	text(950,135,titles[b.phase],25,GOLD)
-	text(1128,134,"行动顺序" if b.order.size()<=7 else "顺序 %d/%d" % [b.turn+1,b.order.size()],16,DIM)
-	var first := clampi(b.turn-2,0,maxi(0,b.order.size()-7))
-	for i in range(first,mini(first+7,b.order.size())):
-		var u: Dictionary = b.units[b.order[i]]
-		var y := 150 + (i-first)*43
-		var current: bool = i == b.turn and b.phase in ["deployment","active"]
+	text(1128,134,"行动顺序" if b.order.size()<=ORDER_LIMIT else "顺序 %d/%d" % [_order_index()+1,b.order.size()],16,DIM)
+	for id in rows:
+		var u: Dictionary = b.units[id]
+		var row_rect: Rect2 = rows[id]
+		var y := row_rect.position.y
+		var current: bool = _acting(u) or (b.phase == "deployment" and id == b.actor().id)
 		var accent := RED if u.enemy else MINT
-		if current:
-			draw_rect(Rect2(940,y,304,41),Color("30494c"))
-			draw_rect(Rect2(940,y,4,41),GOLD)
+		if hovered == id:
+			draw_rect(row_rect,Color("405455"))
+			draw_rect(row_rect,GOLD,false,1.5)
+		elif current:
+			draw_rect(row_rect,Color("30494c"))
+		if current: draw_rect(Rect2(940,y,4,41),GOLD)
 		text(954,y+29,"敌" if u.enemy else "我",15,accent)
 		text(984,y+29,u.label,18,PAPER if u.hp else DIM)
 		var status := "敏 %d" % u.agility
@@ -336,9 +406,7 @@ func _sidebar() -> void:
 			status = Catalog.skills[tag].label if Catalog.skills.has(tag) else {"weaken":"削弱","screech":"尖啸","pierced":"穿甲"}.get(tag,"状态")
 		text(1062,y+28,status,14,GOLD if not status.begins_with("敏") else DIM)
 		var hp: int = rescue.battle.escaped.get(u.id,u.hp) if rescue else u.hp
-		text(1140,y+23,"%d / %d" % [hp,u.max_hp],15,PAPER,88)
-		draw_rect(Rect2(1140,y+31,88,5),INK)
-		draw_rect(Rect2(1140,y+31,88.0*hp/u.max_hp,5),accent)
+		text(1140,y+28,"%d / %d" % [hp,u.max_hp],15,PAPER,88)
 	draw_line(Vector2(950,463),Vector2(1234,463),EDGE,1)
 	text(950,498,"战况记录",18,GOLD)
 	if not b.encounter.exits.is_empty():
@@ -375,7 +443,7 @@ func _sidebar() -> void:
 
 
 func _footer() -> void:
-	draw_rect(Rect2(24,608,888,90),INK)
+	draw_rect(FOOTER,INK)
 	draw_rect(Rect2(24,608,4,90),GOLD)
 	var title := "固定部署   ·   3 人出战"
 	var hint := "敏捷高者先行动。每回合 3 AP，移动和普攻各消耗 1 AP。"
@@ -450,7 +518,7 @@ func _footer() -> void:
 				if mode == "potion": hint = "使用%s · 选择自己或相邻队员" % BattleService.Supplies.DATA.products[skill_key].label
 				if mode == "skill":
 					var skill: Dictionary = Catalog.skills[skill_key]
-					title = "%s    %d AP    魔力 %d    射程 %d" % [skill.label,skill.ap + int(u.effects.has("screech")),skill.mp,skill.reach]
+					title = "%s    %d AP    魔力 %d    射程 %d" % [skill.label,Skills.ap_cost(skill_key,int(u.effects.has("screech"))),skill.mp,skill.reach]
 					hint = Skills.TIPS[skill_key] + "   ·   选高亮格"
 					if not secondary.is_empty(): hint = "选择治疗对象，默认自己" if secondary.has("recipient") else "选择退出格，选自己可原地结束"
 				_button("cancel",574,633,126,"取消  Esc")
@@ -636,7 +704,7 @@ func _training_room() -> void:
 		text(420,y+24,"%d   %s" % [i+1,skill.label],17,PAPER)
 		var req := "初始" if i == 0 else "Lv.%d  前置 %d" % [skill.level,skill.requires]
 		text(420,y+46,req,13,DIM)
-		text(582,y+23,"%d AP    魔力 %d    射程 %d    %s%s" % [skill.ap,skill.mp,skill.reach,"基础 %d" % skill.base if skill.base else "辅助","   每场一次" if skill.once else ""],15,MINT)
+		text(582,y+23,"%d AP    魔力 %d    射程 %d    %s%s" % [Skills.ap_cost(k),skill.mp,skill.reach,"基础 %d" % skill.base if skill.base else "辅助","   每场一次" if skill.once else ""],15,MINT)
 		text(582,y+46,Skills.TIPS[k],15,DIM)
 		var label := "卸下 · 槽 %d" % (n+1) if n>=0 else ("装配" if k in m.learned else "学习 · 1 点")
 		_button("slot_"+str(i+1),1050,y+8,132,label,n>=0)

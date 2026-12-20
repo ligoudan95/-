@@ -62,6 +62,15 @@ func _dismiss() -> void:
 
 func _target(cell: Vector2i) -> void:
 	if not keyboard:
+		# 放大时，先用滚轮拉远直到目标格在可操作区域内。
+		while screen.zoom > 1.0 and not screen.SAFE_FEET.has_point(screen.center(cell)):
+			var wheel := InputEventMouseButton.new()
+			wheel.position = screen.get_global_transform_with_canvas() * screen.PIVOT
+			wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+			wheel.pressed = true
+			var previous: float = screen.zoom
+			screen._input(wheel)
+			if screen.zoom >= previous: break
 		_click(screen.center(cell))
 		return
 	var d: Vector2i = cell-screen.cursor
@@ -89,12 +98,15 @@ func _combat() -> bool:
 		_key(KEY_ENTER)
 		if not screen.message.contains("读取"): return false
 		await process_frame
-	for i in 350:
+	for i in 700:
 		_dismiss()
 		var b = screen.rescue.battle
 		if not b: return true
 		if b.phase != "active": return false
 		var plan := Route.action(b)
+		if not plan.get("ok",false):
+			push_error("行动预览无效 %s" % [plan])
+			return false
 		if plan.action == "lesson": _key(KEY_ENTER)
 		elif b.actor().enemy: screen._process(2.0)
 		else:
@@ -115,6 +127,31 @@ func _play() -> void:
 	screen.save_root = "user://p4_screen_tests/" + str(Time.get_ticks_usec())
 	screen.settings_path = screen.save_root + "/settings.json"
 	root.add_child(screen)
+	var cleaned_labels := [
+		screen._clean_button_label("accept","确认   Enter"),
+		screen._clean_button_label("save","保存  Ctrl+S"),
+		screen._clean_button_label("slot_1","1  重斩"),
+		screen._clean_button_label("cage0","生命 J ×3"),
+	]
+	if cleaned_labels != ["确认","保存","重斩","生命 ×3"]:
+		push_error("按钮快捷键文字清理失败：%s" % [cleaned_labels])
+		quit(1)
+		return
+	if not is_equal_approx(screen.zoom,1.5):
+		push_error("战棋棋盘未应用 1.5 倍初始缩放")
+		quit(1)
+		return
+	screen._layout_for_viewport(Vector2(1920,1080))
+	if not is_equal_approx(screen.scale.x,1.5) or screen.position != Vector2.ZERO:
+		push_error("1920×1080 画布缩放不正确")
+		quit(1)
+		return
+	screen._layout_for_viewport(Vector2(1440,900))
+	if not is_equal_approx(screen.scale.x,1.125) or not is_equal_approx(screen.position.y,45.0):
+		push_error("1440×900 画布缩放不正确")
+		quit(1)
+		return
+	screen._layout()
 	screen.set_process(false)
 	await _frame("home")
 	if keyboard: _key(KEY_N)

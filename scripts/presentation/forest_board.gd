@@ -23,14 +23,33 @@ var secondary := {}
 var intent := {}
 var motion := {}
 var drawing_grid := false
-var zoom := 1.0
+var zoom := 1.5
+var board_offset := Vector2.ZERO
+# 给角色头顶的行动指针、脚下光圈和两侧边界留出空间。
+const SAFE_FEET := Rect2(42,184,844,394)
 const PIVOT := Vector2(466,360)
+const LOGICAL_SIZE := Vector2(1280,720)
 var font := SystemFont.new()
+var feedback_time := 0.0
 
 
 func center(cell: Vector2i) -> Vector2:
 	if drawing_grid: return project_cell(cell)
-	return PIVOT + (project_cell(cell) - PIVOT) * zoom
+	return board_offset + PIVOT + (project_cell(cell) - PIVOT) * zoom
+
+
+func _frame_units(positions: Dictionary, focus_point: Vector2) -> void:
+	# 优先保留当前构图。能同时容纳全队时，平移到足以露出最边缘血条的位置。
+	var focus_feet := PIVOT + (focus_point - PIVOT) * zoom
+	var near := SAFE_FEET.position - focus_feet
+	var far := SAFE_FEET.end - focus_feet
+	for point in positions.values():
+		var feet: Vector2 = PIVOT + (point - PIVOT) * zoom
+		near = near.max(Vector2(32,146) - feet)
+		far = far.min(Vector2(896,594) - feet)
+	# 放大后两端无法同时容纳时，先保住头顶信息，再确保焦点在可视区。
+	var candidate := Vector2.ZERO.clamp(near,far.max(near))
+	board_offset = candidate.clamp(SAFE_FEET.position-focus_feet,SAFE_FEET.end-focus_feet)
 
 
 func project_cell(cell: Vector2i) -> Vector2:
@@ -38,7 +57,7 @@ func project_cell(cell: Vector2i) -> Vector2:
 
 
 func cell_at(p: Vector2) -> Vector2i:
-	var d := (p-PIVOT)/zoom + PIVOT - ORIGIN
+	var d := (p-board_offset-PIVOT)/zoom + PIVOT - ORIGIN
 	return Vector2i(roundi(d.x / 80 - d.y / 40), roundi(-d.y / 40 - d.x / 80))
 
 
@@ -68,6 +87,7 @@ func diamond(p: Vector2, color: Color, scale_factor := 1.0, line := 0.0) -> void
 const BACKDROP := preload("res://data/ui/forest.png")
 const TERRAIN := preload("res://data/ui/terrain.png")
 const PIECES := preload("res://data/ui/pieces.png")
+const CombatCatalog := preload("res://scripts/domain/character_progression.gd").CATALOG
 const PIECE_IDS := ["char.guard","char.mage","char.rogue","char.ranger","char.priest",
 	"enemy.short_blade","enemy.slinger","enemy.shaman","enemy.raider","enemy.crossbow_elite",
 	"enemy.thornback","enemy.screech_bat","enemy.ruin_devourer"]
@@ -78,8 +98,9 @@ func _forest() -> void:
 	draw_texture(BACKDROP,Vector2.ZERO)
 
 
-func _grid_transform(point := Vector2.ZERO, facing := 1) -> void:
-	draw_set_transform(PIVOT + (point-PIVOT)*zoom,0,Vector2(facing*zoom,zoom))
+func _grid_transform(point := Vector2.ZERO, facing := 1, fixed_size := false) -> void:
+	var factor := 1.0 if fixed_size else zoom
+	draw_set_transform(board_offset + PIVOT + (point-PIVOT)*zoom,0,Vector2(facing*factor,factor))
 
 
 func _stone(p: Vector2) -> void:
@@ -94,7 +115,7 @@ func _stone(p: Vector2) -> void:
 	_grid_transform()
 
 
-func _piece(u: Dictionary) -> void:
+func _piece_position(u: Dictionary) -> Vector2:
 	var p := center(u.pos)
 	if motion:
 		var t: float = motion.t
@@ -107,46 +128,105 @@ func _piece(u: Dictionary) -> void:
 			else: p += p.direction_to(center(motion.cell))*sin(t*PI)*13
 		elif u.id in motion.struck and not motion.reduce:
 			p.x += 4*sin(t*TAU*3)
+	return p
+
+
+func _acting(u: Dictionary) -> bool:
+	return b.phase == "active" and u.id == motion.get("actor",b.actor().id)
+
+
+func _piece(u: Dictionary, p: Vector2, attackable: bool, hovered: bool) -> void:
 	var accent := RED if u.enemy else MINT
+	_grid_transform(p,1,true)
+	if hovered:
+		draw_circle(Vector2(0,-24),36,Color(GOLD,0.26))
+		diamond(Vector2.ZERO,INK,0.97,6)
+		diamond(Vector2.ZERO,GOLD,0.97,3)
 	if u.hp <= 0:
-		diamond(p, Color("782e33"), 0.9)
-		text(p.x-32,p.y+5,"濒死%d" % u.dying,13,Color.WHITE,64)
-		return
-	var active: bool = b.phase == "active" and u.id == b.actor().id
-	_grid_transform(p,u.facing)
-	diamond(Vector2.ZERO, INK,0.64)
-	diamond(Vector2.ZERO, GOLD if active else accent,0.62,2)
-	var source := Rect2(80*maxi(0,PIECE_IDS.find(u.template)),0,80,72)
-	draw_texture_rect_region(PIECES,Rect2(-40,-60,80,72),source)
+		diamond(Vector2.ZERO,Color("782e33"),0.9)
+		text(-32,5,"濒死%d" % u.dying,13,Color.WHITE,64)
+	else:
+		var active := _acting(u)
+		diamond(Vector2.ZERO,INK,0.64)
+		diamond(Vector2.ZERO,GOLD if active else accent,0.62,2)
+		# 朝向只翻转角色图像，血条、文字和指针保持正向。
+		_grid_transform(p,u.facing,true)
+		var source := Rect2(80*maxi(0,PIECE_IDS.find(u.template)),0,80,72)
+		var tint := Color("ff7777") if attackable and u.enemy else Color.WHITE
+		if hovered: tint *= Color(1.45,1.45,1.45)
+		draw_texture_rect_region(PIECES,Rect2(-40,-60,80,72),source,tint)
 	_grid_transform()
-	draw_rect(Rect2(p.x-20,p.y+8,40,6),INK)
-	draw_rect(Rect2(p.x-18,p.y+10,36.0*u.hp/u.max_hp,2.5),accent)
+
+
+func _piece_info(u: Dictionary, p: Vector2, hovered: bool) -> void:
+	_grid_transform(p,1,true)
+	var accent := RED if u.enemy else MINT
+	var bar := Rect2(-23,-67,46,7)
+	if hovered: draw_rect(bar.grow(1.5),GOLD)
+	draw_rect(bar,INK)
+	draw_rect(Rect2(-21,-65,42.0*u.hp/u.max_hp,3),accent)
 	if b.training or u.id == b.encounter.target_id:
-		text(p.x-32,p.y+25,u.label,12,Color.WHITE,64)
-	if active:
-		draw_colored_polygon(PackedVector2Array([p+Vector2(-7,-68),p+Vector2(7,-68),p+Vector2(0,-60)]),GOLD)
+		text(-32,25,u.label,12,Color.WHITE,64)
+	if _acting(u):
+		var pulse := 0.5 + 0.5 * sin(feedback_time * TAU * 1.5)
+		var cursor_color := Color("ff746b") if u.enemy else GOLD
+		draw_circle(Vector2(0,-88),16+2*pulse,Color(cursor_color,0.18+0.16*pulse))
+		poly([-14,-98,14,-98,0,-69],INK)
+		poly([-10,-96,10,-96,0,-74],cursor_color)
+		draw_polyline(PackedVector2Array([Vector2(-10,-96),Vector2(0,-74),Vector2(10,-96)]),Color.WHITE,2.5,true)
+	_grid_transform()
 
 
 func _badge(cell: Vector2i, caption: String, color: Color) -> void:
-	var p := center(cell) + Vector2(21,-7)
-	draw_circle(p,12,INK)
-	draw_arc(p,11,0,TAU,20,color,2,true)
-	text(p.x-12,p.y+6,caption,16,color,24)
+	var p := center(cell) + Vector2(26,-6)
+	_grid_transform(p,1,true)
+	draw_circle(Vector2.ZERO,11,INK)
+	draw_arc(Vector2.ZERO,10,0,TAU,20,color,2,true)
+	text(-11,5,caption,14,color,22)
+	_grid_transform()
 
 
-func draw_board() -> void:
+func _backstab_cells(options: Dictionary) -> Array:
+	var cells := []
+	if b.actor().id != "char.rogue" or b.actor().attacked: return cells
+	if mode not in ["", "skill"] or not pending.is_empty() or skill_key not in ["", "char.rogue.1"]: return cells
+	for target in b.living(true):
+		var side: int = -target.facing
+		for delta in [Vector2i(side,0),Vector2i(0,-side),Vector2i(side,-side)]:
+			var at: Vector2i = target.pos + delta
+			if (at == b.actor().pos or options.has(at)) and b.grid.visible(at,target.pos) and at not in cells:
+				cells.append(at)
+	return cells
+
+
+func _tick_feedback(delta: float) -> void:
+	if b.phase == "active":
+		feedback_time += delta
+		queue_redraw()
+
+
+func draw_board(hovered: String, keyboard_cursor: bool) -> void:
 	_forest()
 	drawing_grid = true
+	var positions := {}
+	for u in b.units.values():
+		if u.hp > 0 or u.dying > 0: positions[u.id] = _piece_position(u)
+	var focus_id: String = motion.get("actor",b.actor().id)
+	var focus_point: Vector2 = positions.get(focus_id,project_cell(cursor))
+	if keyboard_cursor and not motion: focus_point = project_cell(cursor)
+	if hovered: focus_point = positions[hovered]
+	_frame_units(positions,focus_point)
 	_grid_transform()
 	draw_texture(TERRAIN,Vector2.ZERO)
-	var playable: bool = b.phase == "active" and not b.actor().enemy
-	var options := b.reachable(points) if playable and (mode.is_empty() or skill_key=="char.rogue.1") else {}
+	var playable: bool = b.phase == "active" and not b.actor().enemy and motion.is_empty()
+	var options := b.reachable(points) if playable and not b.actor().moved and (mode.is_empty() or skill_key=="char.rogue.1") else {}
 	var rows := []
-	for i in 120:
-		var cell := Vector2i(i % 12, floori(i/12.0))
-		rows.append(cell)
-		var p := center(cell)
-		if mode.is_empty() and options.has(cell):
+	if mode == "skill":
+		for y in b.grid.bounds.size.y:
+			for x in b.grid.bounds.size.x: rows.append(Vector2i(x,y))
+	elif mode.is_empty():
+		for cell in options:
+			var p := center(cell)
 			diamond(p,Color("39ccbe66"),0.98)
 			diamond(p,Color("87f6dcaa"),0.9,1.4)
 			draw_circle(p,3,MINT)
@@ -158,24 +238,45 @@ func draw_board() -> void:
 	for pos in b.mud.get("area",[]): diamond(center(pos),Color("492a20b0"),0.94)
 	if b.warning.x>=0:
 		for pos in b.Enemies.cross(b,b.warning): diamond(center(pos),Color("dc3832ba"),0.9)
-	for pos in intent.get("area",[]): diamond(center(pos),RED,0.91,3)
-	if not intent.is_empty() and intent.action != "end":
+	if not motion and not intent.is_empty() and intent.action != "end":
+		for pos in intent.get("area",[]): diamond(center(pos),RED,0.91,3)
 		draw_dashed_line(center(b.actor().pos), center(intent.cell), RED, 3, 8)
 		diamond(center(intent.cell), RED, 0.96, 3)
+	var attackable := {}
 	if playable:
 		var action := "attack" if mode.is_empty() else mode
 		if not secondary.is_empty():
 			for pos in rows:
-				if b.preview("skill",secondary.cell,[pos],skill_key).ok:
+				var secondary_plan := b.preview("skill",secondary.cell,[pos],skill_key)
+				if secondary_plan.ok:
 					diamond(center(pos),MINT,0.9,2)
+					for hit in secondary_plan.get("hits",[]):
+						if b.units[hit.id].enemy: attackable[hit.id] = true
 		elif mode == "skill":
+			var skill: Dictionary = CombatCatalog.skills[skill_key]
 			for pos in rows:
-				var plan := b.preview("skill",pos,[],skill_key)
-				if plan.ok: diamond(center(pos),MINT if plan.hits.is_empty() else RED,0.92,2)
+				var distance := BattleGrid.distance(b.actor().pos,pos)
+				var in_skill_range: bool = distance <= skill.reach and b.grid.visible(b.actor().pos,pos)
+				if skill_key == "char.ranger.4":
+					var delta: Vector2i = pos - b.actor().pos
+					in_skill_range = in_skill_range and ((delta.x == 0) != (delta.y == 0))
+				if skill_key == "char.rogue.2":
+					in_skill_range = b.preview("skill",pos,[],skill_key).ok
+				if in_skill_range:
+					diamond(center(pos),Color("398bd03b"),0.96)
+					diamond(center(pos),Color("68b9f4bb"),0.94,1.4)
+				var skill_plan := b.preview("skill",pos,[],skill_key)
+				if skill_plan.ok:
+					for hit in skill_plan.get("hits",[]):
+						if b.units[hit.id].enemy: attackable[hit.id] = true
+					if not skill_plan.hits.is_empty(): diamond(center(pos),Color("f36a67cc"),0.92,2.5)
 		else:
 			for target in b.units.values():
-				if b.preview(action,target.pos,[],skill_key).ok:
+				var attack_plan := b.preview(action,target.pos,[],skill_key)
+				if attack_plan.ok:
 					diamond(center(target.pos),MINT if mode in ["aid","potion"] else RED,0.94,3)
+					for hit in attack_plan.get("hits",[]):
+						if b.units[hit.id].enemy: attackable[hit.id] = true
 		for pos in pending.get("area",[]): diamond(center(pos),Color("ffbc5777"),0.9)
 		if pending.has("splash"):
 			for offset in BattleGrid.DIRECTIONS:
@@ -183,6 +284,10 @@ func draw_board() -> void:
 				if b.grid.open(cell):
 					diamond(center(cell), Color("f2796388"))
 					diamond(center(cell), RED, 0.94, 2)
+		var pulse := 0.5 + 0.5 * sin(feedback_time * TAU * 1.5)
+		for at in _backstab_cells(options):
+			diamond(center(at),Color(0.12,0.46,1.0,0.16+0.3*pulse),0.98)
+			diamond(center(at),Color(0.28,0.72,1.0,0.45+0.55*pulse),0.95,2.0+0.8*pulse)
 		var route := b.move_route(points)
 		if pending.has("exit_path"):
 			route = pending.exit_path
@@ -195,10 +300,32 @@ func draw_board() -> void:
 			draw_line(prev,center(step),GOLD,3,true)
 			draw_circle(center(step),5 if points.has(step) else 3,GOLD)
 			prev = center(step)
-	diamond(center(cursor),GOLD,0.96,3)
-	var occupied := b.occupied()
-	rows.sort_custom(func(a,c): return a.x+a.y > c.x+c.y)
-	for cell in rows:
+	# 所有地格、路径和选框都在立体物件之前，避免覆盖脚下或相邻角色。
+	if not motion:
+		diamond(center(cursor),GOLD,0.96,3)
+		if playable: diamond(center(cursor),Color.WHITE,0.81,2)
+	if motion and motion.reduce and not motion.missed and motion.kind != "move":
+		diamond(center(motion.cell),GOLD,0.98,3)
+	_draw_objects(positions,attackable,hovered)
+	_draw_badges(playable)
+	_draw_impact()
+	for id in positions:
+		if b.units[id].hp > 0: _piece_info(b.units[id],positions[id],id == hovered)
+	drawing_grid = false
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_objects(positions: Dictionary, attackable: Dictionary, hovered: String) -> void:
+	# 动画按当前落脚点排序，不能提前按终点决定前后遮挡。
+	var objects := []
+	for wall in b.grid.walls: objects.append({"cell":wall,"point":center(wall)})
+	for id in positions: objects.append({"id":id,"point":positions[id]})
+	objects.sort_custom(func(a,c): return a.point.y < c.point.y)
+	for obj in objects:
+		if obj.has("id"):
+			_piece(b.units[obj.id],obj.point,attackable.has(obj.id),obj.id == hovered)
+			continue
+		var cell: Vector2i = obj.cell
 		if cell == b.encounter.device:
 			var p := center(cell)
 			diamond(p,INK,0.95)
@@ -212,38 +339,35 @@ func draw_board() -> void:
 			diamond(p-Vector2(0,30),INK,0.7)
 			diamond(p-Vector2(0,30),color,0.7,2)
 			text(p.x-34,p.y-26,"已救出" if rescue.battle.freed else "囚笼",14,color,68)
-		elif b.grid.walls.has(cell):
-			_stone(center(cell))
-		elif occupied.has(cell):
-			_piece(b.units[occupied[cell]])
+		else:
+			_stone(obj.point)
 
-	var danger: Array = intent.get("area",[]).duplicate()
-	if b.warning.x >= 0: danger.append_array(b.Enemies.cross(b,b.warning))
-	for pos in b.mud.get("area",[]): _badge(pos,"泥",GOLD)
-	if intent.has("target") and not intent.has("area"): danger.append(intent.cell)
-	for cell in danger: _badge(cell,"!",RED)
+
+func _draw_badges(playable: bool) -> void:
+	# 同一格只绘制一个徽记，预览优先于危险，危险优先于泥沼。
+	var badges := {}
+	for pos in b.mud.get("area",[]): badges[pos] = "泥"
+	if b.warning.x >= 0:
+		for pos in b.Enemies.cross(b,b.warning): badges[pos] = "!"
+	if not motion:
+		for pos in intent.get("area",[]): badges[pos] = "!"
+		if intent.has("target") and not intent.has("area"): badges[intent.cell] = "!"
 	if playable:
-		if b.actor().id == "char.rogue" and mode in ["","skill"] and pending.is_empty() and skill_key in ["","char.rogue.1"]:
-			for target in b.living(true):
-				var side: int = -target.facing
-				for delta in [Vector2i(side,0),Vector2i(0,-side),Vector2i(side,-side)]:
-					var at: Vector2i = target.pos + delta
-					if (at == b.actor().pos or options.has(at)) and b.grid.visible(at,target.pos): _badge(at,"背",GOLD)
 		for hit in pending.get("hits",[]):
 			var unit: Dictionary = b.units[hit.id]
-			_badge(unit.pos,"敌" if unit.enemy else "误",RED)
+			badges[unit.pos] = "敌" if unit.enemy else "误"
 		for id in pending.get("splash",{}):
-			_badge(b.units[id].pos,"爆" if b.units[id].enemy else "误",RED)
-		diamond(center(cursor),Color.WHITE,0.81,2)
+			badges[b.units[id].pos] = "爆" if b.units[id].enemy else "误"
+	for pos in badges: _badge(pos,badges[pos],GOLD if badges[pos] == "泥" else RED)
+
+
+func _draw_impact() -> void:
 	if motion and motion.kind != "move":
 		var target := center(motion.cell)-Vector2(0,19)
 		if motion.missed:
 			draw_rect(Rect2(target-Vector2(35,15),Vector2(70,29)),INK)
 			text(target.x-35,target.y+6,"未命中",18,Color.WHITE,70)
-		elif motion.reduce: diamond(center(motion.cell),GOLD,0.98,3)
-		else:
+		elif not motion.reduce:
 			var r: float = motion.t*33
 			draw_arc(target,r+4,0,TAU,32,Color(GOLD,1-motion.t),3,true)
 			draw_line(target-Vector2(r,-r),target+Vector2(r,-r),Color.WHITE,3,true)
-	drawing_grid = false
-	draw_set_transform(Vector2.ZERO)

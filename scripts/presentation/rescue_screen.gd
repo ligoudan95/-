@@ -20,7 +20,7 @@ var auto_error := ""
 var save_root := "user://p4"
 
 
-func _board_blocked() -> bool:
+func _battle_modal_open() -> bool:
 	return super() or prompt != "" or (rescue != null and (not rescue.battle or rescue.battle.needs_explanation()))
 
 

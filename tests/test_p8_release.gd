@@ -19,6 +19,9 @@ func setup() -> void:
 	game.state.campaign_id = "test.p4.0"
 
 
+func test_user_data_directory_is_project_specific() -> void:
+	assert_true(OS.get_user_data_dir().ends_with("gonghui-0.8-demo"))
+
 func teardown() -> void:
 	for folder in [root+"/manual",root+"/auto",root]:
 		var path := ProjectSettings.globalize_path(folder)

@@ -30,6 +30,14 @@ Windows x64 内部候选包已生成并实测。当前覆盖范围内没有发�
 - [包校验值](p8-evidence/gonghui-0.8.0-demo-windows-x64-5efdfd8.sha256) 与[清单](p8-evidence/manifest.json)记录源码、引擎及各文件哈希。已验证 ZIP 可读、解压哈希、独立启动与标题入口。包内附使用说明、Godot MIT 与引擎所列第三方声明。中文依赖系统字体。图标、音乐与棋盘使用现有项目样片，未打包编辑器插件、测试与策划目录。
 - 使用 Godot 4.8 官方 Windows Release x64 模板。只从官方压缩包分段提取所需条目并校验 ZIP CRC，未下载校验完整的 1.35 GB 模板集合。模板安装于本机 Godot `export_templates/4.8.stable`。回滚时保留本包与整个用户数据目录的副本，在不同目录解压上一已验版本，恢复对应旧档副本后测试，避免混用跨版本 exe 和 pck。
 
+## Windows x64 重导记录 · 2026-12-19
+
+旧版 `5efdfd8` 候选包保持原样。本次新版使用只包含用户目录隔离配置的临时 Git 快照导出，未将构建改动提交到工作区，也没有覆盖工作区源码改动。包内说明将数据目录指向 `%APPDATA%\Godot\app_userdata\gonghui-0.8-demo`，并明确不会自动迁移旧项目存档。
+
+- [新版 ZIP](../../build/gonghui-0.8.0-demo-windows-x64-4d5fe4e.zip)，SHA-256：`edfeeea8a12e56ece9bf85342f387f7dc2e4c16880c39aee47d072d39d2b253a`。压缩包未覆盖旧版。
+- [解压目录](../../build/gonghui-0.8.0-demo-windows-x64-4d5fe4e)，清单记录的导出快照标识为 `4d5fe4e32cb02fb3aa7550aa3af5c3c9f21cd7f3`，引擎为 Godot 4.8 stable。
+- 规则测试 117 项全部通过，图形界面检查 74 项全部通过，键盘与键鼠端到端流程均通过。证据见 [规则日志](../../build/evidence-4d5fe4e/rules.log)、[界面日志](../../build/evidence-4d5fe4e/pack-ui.log)、[键盘流程](../../build/evidence-4d5fe4e/pack-keyboard.log) 和 [键鼠流程](../../build/evidence-4d5fe4e/pack-mouse.log)。
+
 ## 自动化证据
 
 | 范围 | 实测与边界 | 证据 |
@@ -40,7 +48,7 @@ Windows x64 内部候选包已生成并实测。当前覆盖范围内没有发�
 | 端到端 | 使用 Godot 4.8 加载本包 PCK，外置驱动模拟 `test.p4.0` 三委托、坏结局、读档后普通结尾、撤离补入与经营。两种输入均通过。修复外置驱动在记录页关闭后过早点击的问题后，键鼠连续三次通过。无匣、调查、装置与分支由 P4 至 P6 规则回归补充 | [纯键盘](p8-evidence/pack-keyboard.log) · [键鼠](p8-evidence/pack-mouse.log) |
 | 界面 | 同一 PCK 运行 74 项图形界面检查，覆盖设置、暂停、存档、教学和四种窗口比例的代表画面。未逐屏穷举 | [图形日志](p8-evidence/pack-ui.log) |
 
-正式客户端继续读取 `user://p4/manual/slot_N.json` 和 `user://p4/auto/slot_N.json`，避免移动玩家原件。保留 P7 的 `user://settings.json`。旧共享自动进度对应自动档 1。新游戏和成功读取决定自动档归属，C 及另存只选择手动目标。读取页按自动 1、手动 1 至自动 3、手动 3 排列。新写入暂存于 `.writing`，旧 `.tmp` 和 `.previous` 仍可恢复。结构和内容版本均为 1，未知版本拒绝读取。未实现其他规则版本迁移。
+项目启用 Godot 自定义用户目录 `gonghui-0.8-demo`，与旧项目的 `gonghui` 用户目录隔离。Windows 下数据根目录为 `%APPDATA%\Godot\app_userdata\gonghui-0.8-demo`。正式客户端继续在该目录下使用 `p4/manual/slot_N.json`、`p4/auto/slot_N.json` 和 `settings.json`。这次隔离不改内部存档结构。当前用户数据目录已被清空，因此无需迁移旧文件。旧共享自动进度的兼容规则仍保留，用于显式导入或回滚时读取旧档。新游戏和成功读取决定自动档归属，C 及另存只选择手动目标。读取页按自动 1、手动 1 至自动 3、手动 3 排列。新写入暂存于 `.writing`，旧 `.tmp` 和 `.previous` 仍可恢复。结构和内容版本均为 1，未知版本拒绝读取。未实现其他规则版本迁移。
 
 ## PERF-TARGET-01 本机结果
 

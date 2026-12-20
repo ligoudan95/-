@@ -47,6 +47,7 @@ func _add_unit(panel: Dictionary) -> void:
 	unit.spent = []
 	unit.used = false
 	unit.moved = false
+	unit.attacked = false
 	unit.fatigue = 0
 	unit.slow = false
 	unit.weak = 0
@@ -184,6 +185,7 @@ func _finish_turn(unit: Dictionary) -> void:
 	if mud.get("source") == unit.id and mud.until <= round_number: mud.clear()
 	unit.used = false
 	unit.moved = false
+	unit.attacked = false
 	unit.slow = false
 	unit.fatigue = maxi(0, unit.fatigue - 1)
 	unit.weak = maxi(0, unit.weak - 1)
@@ -294,6 +296,7 @@ func preview(action: String, cell: Vector2i = Vector2i.ZERO, via: Array = [], sk
 		"end":
 			plan.cost = ap
 		"move":
+			if u.moved: return _reject("本回合已移动")
 			var route := move_route(via + [cell])
 			if route.is_empty():
 				return _reject("无法到达，请选择高亮空格")
@@ -324,6 +327,7 @@ func preview(action: String, cell: Vector2i = Vector2i.ZERO, via: Array = [], sk
 		"skill":
 			return Skills.prepare(self, plan, u.id + ".1" if skill_key.is_empty() else skill_key)
 		"attack", "pin":
+			if u.attacked: return _reject("本回合已攻击")
 			var id: String = occupied().get(cell, "")
 			if id.is_empty() or units[id].enemy == u.enemy or units[id].hp <= 0:
 				return _reject("请选择存活的敌人")
@@ -355,6 +359,8 @@ func execute(plan: Dictionary, enemy_turn: bool = false) -> Dictionary:
 		return _reject("战况已变化，请重新选择")
 	var u := actor()
 	var text: String = u.label + "  结束行动"
+	if checked.action in ["attack", "pin"] or checked.get("attack", false):
+		u.attacked = true
 	if plan.action == "move":
 		walk(u,plan.route)
 		text = "%s  移至 (%d, %d)" % [u.label, plan.cell.x, plan.cell.y]
@@ -495,7 +501,8 @@ func approach() -> Dictionary:
 			if BattleGrid.distance(cell, target.pos) > u.reach or not grid.visible(cell, target.pos):
 				continue
 			if cell == u.pos:
-				return preview("attack", target.pos)
+				if not u.attacked: return preview("attack", target.pos)
+				continue
 			if budget(u) == 0:
 				return preview("end")
 			var path: Array = paths[cell]

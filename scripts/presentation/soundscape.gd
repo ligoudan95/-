@@ -4,6 +4,7 @@ var music := AudioStreamPlayer.new()
 var effects := AudioStreamPlayer.new()
 var theme_id := ""
 var sounds := {}
+const Settings = preload("res://scripts/infrastructure/player_settings.gd")
 
 
 func _ready() -> void:
@@ -18,7 +19,8 @@ func preview(values: Dictionary, display: bool) -> void:
 		var window := get_window()
 		window.mode = Window.MODE_FULLSCREEN if values.mode else Window.MODE_WINDOWED
 		if not values.mode:
-			window.size = preload("res://scripts/infrastructure/player_settings.gd").SIZES[values.size]
+			var screen := DisplayServer.window_get_current_screen()
+			window.size = Settings.resolution(values.size,DisplayServer.screen_get_size(screen))
 			window.move_to_center()
 
 

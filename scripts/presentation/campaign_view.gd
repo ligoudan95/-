@@ -1,9 +1,6 @@
 extends "res://scripts/presentation/campaign_screen.gd"
 
 
-const Glyph = preload("res://scripts/presentation/symbols.gd")
-
-
 func _draw() -> void:
 	if standalone or rescue:
 		super()
@@ -27,6 +24,9 @@ func _draw() -> void:
 			text(36,711,"本次自动保存失败，当前进度仍在内存。F5 重试    P 存档列表    ·    " + auto_error,18,RED)
 		return
 	buttons.clear()
+	if page == "battle_menu":
+		_battle_menu()
+		return
 	if page == "home":
 		_choices_menu(HOME,806,206,320)
 		text(806,550,"↑ ↓ 选择     Enter 确认",18,DIM)
@@ -61,6 +61,29 @@ func _draw() -> void:
 		_button("cancel",238,598,185,"取消   Esc")
 		_button("accept",830,598,207,"应用   Enter" if page=="settings" else "确认   Enter",true)
 	elif page != "pause": _button("accept",825,598,222,"继续   Enter",true)
+
+
+func _battle_menu() -> void:
+	draw_rect(Rect2(0,76,1280,644),Color("07151c75"))
+	_settings_button(true)
+	var panel := Rect2(956,70,299,303 if notice else 268)
+	draw_rect(panel,PANEL)
+	draw_rect(panel,GOLD,false,1.5)
+	var items := BATTLE_MENU.keys()
+	for i in items.size():
+		var key: String = items[i]
+		var label: String = BATTLE_MENU[key]
+		if key == "slot": label = label % slot
+		var y := 86 + 49*i
+		_button(key,972,y,267,label,i == focus)
+		var color := INK if i == focus else GOLD
+		if key == "slot":
+			diamond(Vector2(996,y+20),color,0.25,2)
+			text(1199,y+26,"›",22,color,26)
+		else: Glyph.draw(self,key,Vector2(984,y+8),color)
+	if notice: text(961,357,notice,16,RED,289)
+	# 最后登记背景，点击菜单外只收起菜单。
+	buttons["cancel"] = get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
 
 
 func _choices_menu(items: Dictionary, x: int, y: int, w: int) -> void:
@@ -156,7 +179,7 @@ func _guide() -> void:
 	var flow: Array = steps.get(chapter,["等待该队员","按 1 选技能","预览目标","确认"])
 	var symbols: Array = {"opening":["opening","move","attack","end"],"aid":["alert","move","aid","hp"],"potion":["potion","party","hp","mp"],"save":["end","settings","save","load"],"settle":["gold","clinic","hp","home"],"growth":["party","growth","settle","opening"],"explore":["party","explore","quest","log"]}.get(chapter,["party",chapter,"attack","settle"])
 	if chapter == "opening": flow = ["起始 3 AP","移动 −1 AP","普攻 −1 AP","Space 结束"]
-	if chapter == "char.rogue.1": flow = ["看敌人朝向","移至背字格","按 1 选敌人","确认加伤"]
+	if chapter == "char.rogue.1": flow = ["看敌人朝向","移至蓝色闪烁格","按 1 选敌人","确认加伤"]
 	if chapter == "char.mage.1": flow = ["查看魔力","按 1 选敌人","核对四邻误伤","确认施放"]
 	for i in 4:
 		draw_rect(Rect2(238+i*203,389,176,130),INK)
@@ -183,10 +206,11 @@ func _guide() -> void:
 func _example_grid(point: Vector2, label: String) -> void:
 	var cells := [Vector2(-26,-13),Vector2(-26,13),Vector2(26,-13),Vector2(26,13)]
 	if label == "背": cells = [cells[0],cells[1],Vector2(-52,0)]
-	var color := RED if label == "误" else MINT
+	var color := RED if label == "误" else Color("62baff") if label == "背" else MINT
 	for delta in cells:
 		var cell: Vector2 = point + delta
 		diamond(cell,color,0.63,1.5)
-		text(cell.x-15,cell.y+5,label,14,color,30)
+		if label == "背": diamond(cell,Color(color,0.5),0.6)
+		else: text(cell.x-15,cell.y+5,label,14,color,30)
 	diamond(point,GOLD,0.63)
 	text(point.x-16,point.y+5,"→" if label=="背" else "倒" if label=="救" else "敌",15,INK,32)

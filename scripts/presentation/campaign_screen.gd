@@ -3,6 +3,7 @@ extends "res://scripts/presentation/guild_screen.gd"
 const Settings = preload("res://scripts/infrastructure/player_settings.gd")
 const Notes = preload("res://scripts/application/field_notes.gd")
 const HOME := {"quest":"新游戏    N", "resume":"继续游戏    O", "settings":"设置", "train":"技能演练    T", "single":"林道单场", "quit":"退出游戏"}
+const BATTLE_MENU := {"slot":"存档槽位 %d", "save":"保存", "load":"读取", "log":"战报", "settings":"游戏设置"}
 const PAUSE := {"back":"继续游戏    P", "save":"保存", "load":"读取", "settings":"设置", "home":"返回标题", "quit":"退出游戏"}
 const PAGES := {"new":"选择新战役的手动槽", "load":"读取战役", "save":"保存战役", "settings":"设置", "pause":"暂停", "journal":"旅途记录", "guide":"冒险手册"}
 var settings: Settings
@@ -35,7 +36,7 @@ func _ready() -> void:
 		set_process_input(false)
 	settings = Settings.new(settings_path)
 	get_window().min_size = Vector2i(960,540)
-	sound.preview(settings.saved,FileAccess.file_exists(settings_path))
+	sound.preview(settings.saved,true)
 	if settings.damaged: notice = "设置文件损坏，已恢复默认值并保留原文件。"
 	get_tree().auto_accept_quit = false
 	_music()
@@ -112,7 +113,7 @@ func _confirm_menu(id: String) -> void:
 
 
 func _unsafe_reason() -> String:
-	if not rescue: return "演练与单场请使用棋盘上方的独立存档。"
+	if not rescue: return "演练与单场请在战斗右上角的「设置」中存读档。"
 	if rescue.battle and rescue.battle.needs_explanation(): return "请先阅读当前技能说明。"
 	if motion: return "请先继续游戏，等待动画结束或按 Z 跳过。"
 	if pending or manual or mode != "" or quote or prompt != "": return "请先完成确认或按 Esc 取消预览。"
@@ -179,6 +180,32 @@ func _commit_menu(id: String) -> void:
 			sound.cue("save")
 
 
+func _battle_menu_action(key: String) -> void:
+	var items := BATTLE_MENU.keys()
+	if key in ["up","down"]:
+		focus = posmod(focus + (1 if key == "down" else -1),items.size())
+		return
+	if key in ["battle_menu","pause"]:
+		_back()
+		return
+	if key == "accept": key = items[focus]
+	if key not in items: return
+	focus = items.find(key)
+	if key == "settings":
+		_open("settings")
+		return
+	if key in ["slot","save","load"]:
+		if motion or pending or manual or mode != "" or (b.phase == "active" and b.actor().enemy):
+			notice = "请先结束预览或等待行动完成"
+			return
+		if key == "slot":
+			super._action(key)
+			return
+	# 关闭菜单后走原有快捷键路径，保留战役和单场各自的存档与确认逻辑。
+	_back()
+	_action(key)
+
+
 func _menu_action(key: String) -> void:
 	if key in ["up","down","left","right"]: sound.cue("nav")
 	elif key == "cancel": sound.cue("cancel")
@@ -186,6 +213,9 @@ func _menu_action(key: String) -> void:
 	if key == "cancel" and page == "tutorial" and chapter == "settle": rescue.notes.complete(chapter)
 	if key == "cancel" or (page == "pause" and key == "pause"):
 		if page != "home": _back()
+		return
+	if page == "battle_menu":
+		_battle_menu_action(key)
 		return
 	if page == "confirm":
 		if key == "accept": _commit_menu(operation)
@@ -333,7 +363,8 @@ func _submit() -> void:
 
 
 func _process(delta: float) -> void:
-	if page: return
+	if page or overlay: return
+	_tick_feedback(delta)
 	if motion:
 		motion.t += delta/motion.duration
 		if motion.t >= 1: motion.clear()
@@ -371,16 +402,16 @@ func _perform(plan: Dictionary, enemy := false) -> Dictionary:
 	return result
 
 
-func _board_blocked() -> bool:
-	return page != "" or not motion.is_empty() or super()
+func _battle_modal_open() -> bool:
+	return page != "" or super()
 
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		var up: bool = event.button_index == MOUSE_BUTTON_WHEEL_UP
 		if page == "journal": _action("up" if up else "down")
-		elif not _board_blocked():
-			zoom = clampf(zoom+(0.05 if up else -0.05),0.75,1.0)
+		elif not _board_blocked() and not SIDEBAR.has_point(get_global_transform_with_canvas().affine_inverse() * event.position):
+			zoom = clampf(zoom+(0.05 if up else -0.05),1.0,1.5)
 			queue_redraw()
 		return
 	super(event)
@@ -390,6 +421,9 @@ func _action(key: String) -> void:
 	queue_redraw()
 	if page:
 		_menu_action(key)
+		return
+	if key == "battle_menu":
+		if not _battle_modal_open(): _open("battle_menu")
 		return
 	if key == "retry_auto" and rescue and auto_error:
 		var reason := _unsafe_reason()
@@ -406,7 +440,7 @@ func _action(key: String) -> void:
 	if rescue and (key == "guide" or (not modal and key == "log")):
 		_open_reader(key)
 		return
-	if motion:
+	if motion and not overlay and not (key == "log" and standalone):
 		if key in ["skip_fx","accept","end"]: motion.clear()
 		elif key in ["save","load"]: message = _unsafe_reason()
 		return
@@ -415,7 +449,9 @@ func _action(key: String) -> void:
 	if not modal and rescue and key in ["party","next"]:
 		if rescue.battle and pending.is_empty() and b.phase == "active" and not b.actor().enemy:
 			var allies := b.living(false).map(func(u): return u.pos)
-			if allies: cursor = allies[posmod(allies.find(cursor)+(1 if key=="next" else -1),allies.size())]
+			if allies:
+				keyboard_cursor = true
+				cursor = allies[posmod(allies.find(cursor)+(1 if key=="next" else -1),allies.size())]
 			return
 		if not rescue.battle and (stage in ["rescue","away"] or (stage=="day" and tab in [1,2,7])):
 			key = "down" if key == "next" else "up"

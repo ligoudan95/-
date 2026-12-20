@@ -11,6 +11,8 @@ config_version=5
 [application]
 
 config/name="gonghui"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="gonghui-0.8-demo"
 config/version="0.8.0-demo"
 run/main_scene="res://scenes/forest_opening.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
@@ -22,8 +24,8 @@ _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [display]
 
-window/size/viewport_width=1280
-window/size/viewport_height=720
+window/size/viewport_width=1920
+window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 

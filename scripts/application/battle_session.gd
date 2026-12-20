@@ -79,7 +79,8 @@ func save_slot(slot: int) -> Dictionary:
 	var positions := {}
 	for u in battle.units.values():
 		positions[u.id] = {"x": u.pos.x, "y": u.pos.y, "hp": u.hp, "facing": u.facing, "index": u.index,
-			"used": u.used, "moved": u.moved, "fatigue": u.fatigue, "mp": u.mp, "slow": u.slow, "weak": u.weak,
+			"used": u.used, "moved": u.moved, "attacked": u.attacked,
+			"fatigue": u.fatigue, "mp": u.mp, "slow": u.slow, "weak": u.weak,
 			"downs": u.downs, "dying": u.dying, "down_round": u.down_round, "retired": u.retired}
 	state.quest_states[KEY] = {
 		"version": VERSION, "encounter": BattleService.OPENING.encounter_id,
@@ -187,11 +188,13 @@ static func _restore(b: BattleService, data: Dictionary) -> bool:
 			return false
 		if not row.get("used") is bool or not row.get("moved") is bool or not _number(row.get("fatigue"), 0, 2):
 			return false
+		if row.has("attacked") and not row.attacked is bool:
+			return false
 		if not _number(row.get("mp"), 0, u.max_mp):
 			return false
 		if u.template != "char.guard" and row.fatigue != 0:
 			return false
-		if b.phase == "deployment" and (row.used or row.moved or row.fatigue != 0 or row.mp != u.mp):
+		if b.phase == "deployment" and (row.used or row.moved or row.get("attacked",false) or row.fatigue != 0 or row.mp != u.mp):
 			return false
 		if not row.get("slow") is bool or not row.get("retired") is bool:
 			return false
@@ -218,6 +221,7 @@ static func _restore(b: BattleService, data: Dictionary) -> bool:
 		u.used = row.used
 		if row.used and not u.enemy: u.casts.append(u.id + ".1")
 		u.moved = row.moved
+		u.attacked = row.get("attacked",false)
 		var pos := Vector2i(int(row.x), int(row.y))
 		if b.phase == "deployment" and (pos != u.pos or row.hp != u.hp or row.facing != u.facing):
 			return false
@@ -272,9 +276,9 @@ static func _restore(b: BattleService, data: Dictionary) -> bool:
 	if not stream.is_empty() and stream.seed != str(b.campaign.campaign_id.hash()):
 		return false
 	for unit in b.units.values():
-		if unit.down_round > b.round_number or ((unit.used or unit.moved) and unit.id != b.actor().id):
+		if unit.down_round > b.round_number or ((unit.used or unit.moved or unit.attacked) and unit.id != b.actor().id):
 			return false
-		if unit.used and (unit.template == "enemy.short_blade" or (b.phase == "active" and b.ap > 1)):
+		if unit.used and unit.template == "enemy.short_blade":
 			return false
 		if unit.weak > 0 and unit.downs == 0:
 			return false

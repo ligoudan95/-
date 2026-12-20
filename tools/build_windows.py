@@ -46,7 +46,7 @@ def build(godot, ref):
 请解压整个目录，保持 gonghui.exe 和 gonghui.pck 在同一目录，运行 gonghui.exe。
 N 新游戏，O 继续，方向键选择，Enter 确认，Esc 返回，P 暂停，F1 手册，Tab 记录，Z 跳过动画。
 C 切换手动槽，Ctrl+S 保存，Ctrl+L 读取。新建和读取决定自动档归属，手动另存不改变自动档。暂停可查看归属。
-本地进度位于 %APPDATA%\\Godot\\app_userdata\\gonghui\\p4。与旧原型共用目录，试玩前可备份整个目录。
+本地进度位于 %APPDATA%\\Godot\\app_userdata\\gonghui-0.8-demo。新版本与旧项目用户数据目录隔离，不会自动迁移旧项目存档。
 旧共用自动档对应自动档 1。兼容结构与内容版本 1 的同规则战役，无法读取的文件请保留。
 本包未签名。未接入 Steam、云存档、遥测。使用系统字体。音乐、图标、角色及地图为项目样片。
 已知限制包括小窗口辅助字体偏小、演出与混音待优化。最低配置和真人时长待测。

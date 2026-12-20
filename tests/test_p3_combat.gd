@@ -44,13 +44,14 @@ func test_guard_heavy_strike_and_recovery() -> void:
 	assert_true(b.execute(plan).ok)
 	assert_eq(b.ap, 1)
 	assert_false(b.preview("skill", pos).ok)
-	assert_eq(b.preview("attack", pos).damage, 4)
+	assert_false(b.preview("attack", pos).ok)
 	var save := session.save_slot(1)
 	assert_true(save.ok, str(save))
 	var loaded := session.load_slot(1)
 	assert_true(loaded.ok, str(loaded))
 	b = session.battle
 	assert_true(b.actor().used, "lost used flag")
+	assert_true(b.actor().attacked, "lost attack limit")
 	assert_true(b.execute(b.preview("end")).ok)
 	_until("enemy.short_blade.1")
 	var intent := b.enemy_intent()
@@ -214,7 +215,8 @@ func test_enemy_intent_pin_and_budget() -> void:
 	assert_eq(intent.target, "char.mage")
 	assert_eq(intent, b.enemy_intent())
 	assert_true(b.execute(intent, true).hit)
-	assert_eq(b.enemy_intent().action, "attack")
+	assert_true(b.actor().attacked)
+	assert_eq(b.enemy_intent().action, "move")
 	assert_true(session.save_slot(2).ok)
 	assert_true(session.load_slot(2).ok)
 	b = session.battle
@@ -310,6 +312,52 @@ func _exercise(id: String, group := 0) -> void:
 	_until(id)
 
 
+
+
+func test_attack_and_move_once_each_turn_and_persist() -> void:
+	var rogue: Dictionary = b.actor()
+	var foe: Dictionary = b.units["enemy.short_blade.1"]
+	rogue.pos = Vector2i(4, 6)
+	foe.pos = Vector2i(5, 6)
+	foe.hp = foe.max_hp
+	assert_true(b.execute(b.preview("attack",foe.pos)).ok)
+	assert_true(rogue.attacked)
+	assert_false(b.preview("attack",foe.pos).ok)
+	assert_true(session.save_slot(1).ok)
+	assert_true(session.load_slot(1).ok)
+	b = session.battle
+	rogue = b.actor()
+	foe = b.units["enemy.short_blade.1"]
+	assert_true(rogue.attacked)
+	assert_false(b.preview("attack",foe.pos).ok)
+	assert_true(b.execute(b.preview("move",Vector2i(4,5))).ok)
+	assert_true(rogue.moved)
+	assert_false(b.preview("move",Vector2i(3,5)).ok)
+	assert_true(b.execute(b.preview("end")).ok)
+	for step in 8:
+		if b.actor().id == "char.rogue": break
+		assert_true(b.execute(b.preview("end"),b.actor().enemy).ok)
+	assert_eq(b.actor().id,"char.rogue")
+	assert_false(b.actor().attacked)
+	assert_false(b.actor().moved)
+
+
+func test_attack_skill_then_move_auto_ends_at_zero_ap() -> void:
+	_reserve_battle("char.mage")
+	var mage: Dictionary = b.actor()
+	var foe: Dictionary = b.units["enemy.short_blade.1"]
+	foe.pos = mage.pos + Vector2i.RIGHT
+	foe.hp = 100
+	var blast := b.preview("skill",foe.pos,[],"char.mage.1")
+	assert_eq(blast.cost,2)
+	assert_true(b.execute(blast).ok)
+	assert_eq(b.ap,1)
+	assert_true(mage.attacked)
+	assert_false(b.preview("attack",foe.pos).ok)
+	assert_true(b.execute(b.preview("move",mage.pos + Vector2i.UP)).ok)
+	assert_ne(b.actor().id,"char.mage")
+	assert_eq(b.ap,b.turn_ap(b.actor()))
+
 func test_all_twenty_five_abilities_execute() -> void:
 	for id in CharacterProgression.CATALOG.heroes:
 		for n in range(1,6):
@@ -328,6 +376,8 @@ func test_all_twenty_five_abilities_execute() -> void:
 			var old_mp: int = u.mp
 			var plan := b.preview("skill",pos,[],k)
 			assert_true(plan.ok,k + str(plan))
+			var attack_skill: bool = skill.base > 0 or k in BattleService.Skills.MARKS
+			assert_eq(plan.cost,2 if attack_skill else skill.ap,k + " AP cost")
 			assert_eq(plan,b.preview("skill",pos,[],k))
 			assert_true(b.campaign.random_streams.get(BattleService.STREAM,{}).is_empty())
 			var result := b.execute(plan)
@@ -338,6 +388,9 @@ func test_all_twenty_five_abilities_execute() -> void:
 				assert_true(k in u.spent)
 				_until(id)
 				assert_false(b.preview("skill",pos,[],k).ok)
+			elif attack_skill:
+				assert_eq(b.ap,1)
+				assert_true(u.attacked)
 			elif skill.ap == 1:
 				assert_eq(b.ap,2)
 				assert_true(k in u.casts)
@@ -349,7 +402,7 @@ func test_training_roundtrip_and_replay() -> void:
 		party.group = group
 		session.train(party)
 		b = session.battle
-		for step in 120:
+		for step in 360:
 			if b.phase != "active": break
 			var enemy: bool = b.actor().enemy
 			var plan := b.enemy_intent() if enemy else b.approach()
@@ -487,7 +540,13 @@ func test_marked_judgment_and_different_turn_skills() -> void:
 	var mark := b.preview("skill",t.pos,[],"char.priest.3")
 	assert_true(b.execute(mark).ok)
 	assert_true(t.effects.has("char.priest.3"))
+	assert_true(b.execute(b.preview("end")).ok)
+	for step in 8:
+		if b.actor().id == u.id: break
+		assert_true(b.execute(b.preview("end"),b.actor().enemy).ok)
+	assert_eq(b.actor().id,u.id)
 	var judgment := b.preview("skill",t.pos,[u.pos],"char.priest.5")
+	assert_true(judgment.ok,str(judgment))
 	assert_eq(judgment.hits[0].bonus,4)
 	assert_eq(judgment.recipient,u.id)
 	var result := b.execute(judgment)
@@ -515,9 +574,12 @@ func test_spell_ward_and_screech_cost_rejection() -> void:
 	var enemy: Dictionary = b.living(true)[0]
 	b.Skills.apply_status(b,enemy,mage,"screech")
 	var mp: int = mage.mp
+	b.ap = 2
 	assert_false(b.preview("skill",enemy.pos,[],"char.mage.5").ok)
 	assert_eq(mage.mp,mp)
 	assert_true(mage.effects.has("screech"))
+	assert_false(b.preview("skill",enemy.pos,[],"char.mage.2").ok)
+	b.ap = 3
 	var frost := b.preview("skill",enemy.pos,[],"char.mage.2")
 	assert_eq(frost.cost,3)
 	assert_true(b.execute(frost).ok)

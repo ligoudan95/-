@@ -8,4 +8,4 @@ func _initialize() -> void:
 		preload("res://tests/test_p6_campaign.gd").new(),preload("res://tests/test_p8_release.gd").new()]
 	var result := McpTestRunner.new().run_suites(suites)
 	print(JSON.stringify(result))
-	quit(0 if result.failed==0 and result.skipped==0 and result.suite_count==suites.size() and result.passed>=116 else 1)
+	quit(0 if result.failed==0 and result.skipped==0 and result.suite_count==suites.size() and result.passed>=117 else 1)

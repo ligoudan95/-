@@ -78,6 +78,9 @@ static func prepare(b, p: Dictionary) -> Dictionary:
 		var t: Dictionary = b.units[cells[pos]]
 		if not t.enemy and t.hp>0: p.hits.append(Skills.strike(b,u,t,"",base))
 	if p.hits.is_empty(): return invalid
+	p.attack = true
+	if u.attacked: return invalid
+	if u.moved and not p.get("route",[]).is_empty(): return invalid
 	p.target = p.hits[0].id
 	p.damage = p.hits[0].damage
 	p.chance = p.hits[0].chance

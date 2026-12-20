@@ -88,13 +88,17 @@ func test_preview_roll_and_reload() -> void:
 	assert_true(first.ok)
 	assert_eq(first.loss, 4 if first.roll <= 87 else 0)
 	assert_true(session.save_slot(2).ok)
-	var next := b.execute(b.preview("attack", blade.pos))
+	assert_false(b.preview("attack",blade.pos).ok)
+	var next := b.execute(b.preview("move",Vector2i(2,5)))
+	assert_true(next.ok)
 	var loaded := session.load_slot(2)
 	assert_true(loaded.ok, str(loaded.get("error_code")))
 	var restored := session.battle
 	assert_eq(restored.ap, 2)
-	var replay := restored.execute(restored.preview("attack", blade.pos))
-	assert_eq(next.roll, replay.roll)
+	assert_true(restored.actor().attacked)
+	var replay := restored.execute(restored.preview("move",Vector2i(2,5)))
+	assert_true(replay.ok)
+	assert_eq(next.route,replay.route)
 	assert_eq(b.campaign.random_streams, restored.campaign.random_streams)
 	assert_eq(restored.campaign.random_streams[BattleService.STREAM].seed, str(b.campaign.campaign_id.hash()))
 
@@ -119,12 +123,21 @@ func test_corrupt_board_falls_back_or_preserves_live_state() -> void:
 	assert_true(loaded.ok and loaded.recovered)
 
 
+func _autoplay_action() -> Dictionary:
+	if b.actor().enemy: return b.enemy_intent()
+	for skill in b.actor().equipped:
+		for target in b.living(true):
+			var plan := b.preview("skill",target.pos,[],skill)
+			if plan.ok: return plan
+	return b.approach()
+
+
 func _play(wait_only: bool) -> void:
 	for step in 240:
 		if b.phase != "active":
 			return
 		var enemy: bool = b.actor().enemy
-		var plan := b.preview("end") if wait_only and not enemy else b.approach()
+		var plan := b.preview("end") if wait_only and not enemy else _autoplay_action()
 		if not b.execute(plan, enemy).ok:
 			assert_true(false, "illegal command")
 			return
@@ -260,7 +273,7 @@ func test_roundtrip_after_each_command_and_terminal_replay() -> void:
 	for step in 240:
 		if b.phase != "active":
 			break
-		last = b.approach()
+		last = b.preview("end") if b.actor().enemy else _autoplay_action()
 		assert_true(b.execute(last, b.actor().enemy).ok)
 		assert_true(session.save_slot(2).ok)
 		assert_true(session.load_slot(2).ok)

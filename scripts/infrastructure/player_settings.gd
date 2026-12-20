@@ -3,11 +3,18 @@ extends RefCounted
 const OPTIONS := {
 	"volume":["主音量", 8, 11], "music":["音乐音量", 5, 11], "effects":["音效音量", 8, 11],
 	"mode":["窗口模式", 0, ["窗口", "全屏"]],
-	"size":["窗口分辨率", 1, ["960 × 540", "1280 × 720", "1600 × 900", "1920 × 1080"]],
+	"size":["窗口分辨率", 3, ["960 × 540", "1280 × 720", "1600 × 900", "1920 × 1080", "自适应屏幕"]],
 	"text":["文字速度", 1, ["慢速", "标准", "立即显示"]],
 	"animation":["战斗动画", 0, ["1 ×", "2 ×", "跳过"]],
 	"reduce":["减少闪烁", 0, ["关闭", "开启"]]}
 const SIZES := [Vector2i(960,540),Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080)]
+const ADAPTIVE_SIZE_INDEX := 4
+
+
+static func resolution(index: int, screen_size := Vector2i.ZERO) -> Vector2i:
+	if index == ADAPTIVE_SIZE_INDEX and screen_size.x > 0 and screen_size.y > 0:
+		return screen_size
+	return SIZES[clampi(index,0,SIZES.size()-1)]
 var path: String
 var saved := {}
 var edit := {}
