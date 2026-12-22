@@ -209,9 +209,6 @@ func _battle_menu_action(key: String) -> void:
 
 
 func _menu_action(key: String) -> void:
-	if key in ["up","down","left","right"]: sound.cue("nav")
-	elif key == "cancel": sound.cue("cancel")
-	else: sound.cue("accept")
 	if key == "cancel" and page == "tutorial" and chapter == "settle": rescue.notes.complete(chapter)
 	if key == "cancel" or (page == "pause" and key == "pause"):
 		if page != "home": _back()
@@ -333,6 +330,7 @@ func story_line(x: int, y: int, line: String, speaker: String, index: int) -> vo
 
 func _sync() -> void:
 	_music()
+	if motion and b.phase != "active": return
 	if not rescue or page != "" or not quote.is_empty() or prompt: return
 	var topic := rescue.notes.sync(rescue)
 	if topic:
@@ -362,6 +360,18 @@ func _submit() -> void:
 	super()
 	if state != previous:
 		sound.cue(action if action in ["buy","rest","upgrade","depart"] else "potion" if action == "drink" else "accept")
+	else: sound.cue("error")
+
+
+func _idle_enabled() -> bool:
+	return super() and settings.saved.animation != 2
+
+
+func _finish_motion() -> void:
+	motion.clear()
+	if rescue and rescue.battle and b.phase in ["victory","defeat"]:
+		_reset_cursor()
+	queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -369,7 +379,7 @@ func _process(delta: float) -> void:
 	_tick_feedback(delta)
 	if motion:
 		motion.t += delta/motion.duration
-		if motion.t >= 1: motion.clear()
+		if motion.t >= 1 or settings.saved.animation == 2: _finish_motion()
 		queue_redraw()
 		return
 	if rescue and not rescue.battle and scene_time < 8 and not quote and not prompt:
@@ -383,21 +393,23 @@ func _process(delta: float) -> void:
 func _perform(plan: Dictionary, enemy := false) -> Dictionary:
 	var u := b.actor()
 	var origin: Vector2i = u.pos
+	var hp_before: int = u.hp
 	var result := super(plan,enemy)
 	if not result.ok: return result
 	if rescue and not enemy: rescue.notes.action(result.action,rescue.current_node()=="opening")
-	if b.phase != "active":
-		sound.cue(b.phase)
-		return result
 	var id: String = result.action
 	if id in ["special","pin"]: id = "alert"
-	sound.cue(id if id in ["aid","move","attack","potion","skill","device","end","alert"] else "accept")
-	if settings.saved.animation != 2 and id in ["move","attack","skill","alert","aid","potion","device"]:
+	sound.cue(b.phase if b.phase != "active" else sound.battle_cue(result))
+	if settings.saved.animation == 2: return result
+	if b.phase != "active" and not result.get("hits",[]): return result
+	if id in ["move","attack","skill","alert","aid","potion","device"]:
 		var duration := 0.5 if id == "move" else 0.75
 		var struck := []
 		for hit in result.get("hits",[]):
 			if hit.hit: struck.append(hit.id)
 		if struck: struck.append_array(result.get("splash",{}).keys())
+		# 反击扣血由敌人专长结算，未列在主动攻击的命中列表中。
+		if u.hp < hp_before and u.id not in struck: struck.append(u.id)
 		motion = {"actor":u.id,"origin":origin,"cell":plan.cell,"route":plan.get("route",[]),
 			"struck":struck,"missed":result.has("hits") and not result.hits.is_empty() and struck.is_empty(),
 			"t":0.0,"duration":duration/(settings.saved.animation+1),"kind":id,"reduce":settings.saved.reduce}
@@ -421,6 +433,29 @@ func _input(event: InputEvent) -> void:
 
 
 func _action(key: String) -> void:
+	var before := sound.cue_count
+	var old_page := page
+	var old_tab := tab
+	var old_notice := notice
+	var old_message := message
+	var skipping := not motion.is_empty() and not page
+	_dispatch_action(key)
+	# 交易、战斗和音量预览已按实际结果发声，同一输入不再补播按键音。
+	if before != sound.cue_count or not is_processing_input() and not is_inside_tree(): return
+	if skipping and key in ["skip_fx","accept","end"]: return
+	if message and message != old_message and not message.begins_with("已"):
+		sound.cue("error")
+	elif notice and notice != old_notice and not notice.begins_with("设置已保存"):
+		sound.cue("error")
+	elif key in ["cancel","back"]: sound.cue("cancel")
+	elif message.begins_with("已保存") and message != old_message: sound.cue("save")
+	elif tab != old_tab or page != old_page or key in ["log","guide","load"]: sound.cue("page")
+	elif key in MOVES or key in ["slot","party","next"] or key.begins_with("row_") or key.begins_with("member"):
+		sound.cue("nav")
+	elif key != "skip_fx": sound.cue("accept")
+
+
+func _dispatch_action(key: String) -> void:
 	queue_redraw()
 	if page:
 		_menu_action(key)
@@ -444,7 +479,7 @@ func _action(key: String) -> void:
 		_open_reader(key)
 		return
 	if motion and not overlay and not (key == "log" and standalone):
-		if key in ["skip_fx","accept","end"]: motion.clear()
+		if key in ["skip_fx","accept","end"]: _finish_motion()
 		elif key in ["save","load"]: message = _unsafe_reason()
 		return
 	if not modal and rescue and key == "next" and not rescue.battle and stage=="day" and tab==8:
@@ -468,11 +503,8 @@ func _action(key: String) -> void:
 		_home()
 		_menu_action(key)
 		return
-	if key in ["accept","cancel","save","load"]: sound.cue(key if key != "load" else "page")
 	var training := overlay == "training"
-	var old_message := message
-	super(key)
-	if message and message != old_message and not message.begins_with("已"): sound.cue("error")
+	super._action(key)
 	if training and key == "cancel" and overlay == "" and b.phase == "deployment": _home()
 	_sync()
 
@@ -491,7 +523,6 @@ func _open_reader(key: String) -> void:
 func _quit_game() -> void:
 	set_process(false)
 	set_process_input(false)
-	sound.music.stop()
-	sound.effects.stop()
+	sound.stop_all()
 	await get_tree().create_timer(0.15).timeout
 	get_tree().quit()

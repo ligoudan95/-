@@ -231,9 +231,16 @@ func _confirm_buttons() -> void:
 
 func _hall() -> void:
 	buttons.clear()
-	draw_rect(Rect2(-2000,-2000,5200,4800),Color("101f26"))
+	var place: String = ["hall","clinic","forge","shop","forge","kitchen","desk","desk","desk"][tab]
+	if stage == "away": place = state.quest_states[g.next].node
+	elif stage == "night": place = "guild"
+	elif stage == "witch": place = "shop"
+	elif stage == "ending": place = "guild" if state.quest_states[Trip.RUINS].status == "success" else "final"
+	Art.backdrop(self,place,Color("485464") if stage == "away" else Color.WHITE)
+	draw_rect(Rect2(0,0,1280,76 if stage == "day" else 138),Color("0b2031e9"))
+	draw_rect(Rect2(0,595,1280,125),Color("0b2031e8"))
 	var title: String = {"night":"返会夜晚","witch":"绛叶的小店","recruit":"来访者","day":"冒险者公会","away":"远行小队","ending":"战役终章"}[stage]
-	diamond(Vector2(46,40),GOLD,0.55,2)
+	draw_texture_rect(Art.BADGE,Rect2(19,10,54,54),false)
 	text(84,49,title,26,PAPER)
 	text(293,47,"第 %d 日   /   %d 金币" % [state.calendar_day,state.gold],19,GOLD)
 	_button("slot",720,18,108,"槽位 %d  C" % slot)
@@ -245,9 +252,14 @@ func _hall() -> void:
 	else:
 		draw_line(Vector2(32,88),Vector2(1247,88),EDGE,1)
 		text(37,125,"委托二   /   取回密封匣" if g.next==Trip.RELIC else "委托三   /   阻止遗迹异变",18,GOLD)
-	draw_rect(Rect2(32,146,745,440),PANEL)
-	draw_rect(Rect2(796,146,452,440),PANEL)
-	_members()
+	if stage != "day" or tab != 3:
+		if stage != "away":
+			if stage != "day" or tab == 0:
+				Art.panel(self,Rect2(32,329,745,257),Color("0c2132e6"))
+			else:
+				Art.panel(self,Rect2(32,146,745,440),Color("0c2132dc"))
+		Art.panel(self,Rect2(796,146,452,440))
+		_members()
 	var command := ""
 	if stage == "day":
 		_button("path",32,646,188,"免费休息   R")
@@ -267,6 +279,7 @@ func _members() -> void:
 	var selecting := stage == "away" or (stage=="day" and tab in [1,2,7,8])
 	text(819,185,"远行队伍" if stage == "away" else "成员名册",21,GOLD)
 	text(1080,184,"↑ ↓  选择成员" if selecting else "生命 / 魔力",15,DIM)
+	if stage == "away": text(820,554,"检定、用药和升级均由所选成员执行",16,DIM)
 	for i in roster.size():
 		var id: String = roster[i]
 		var m: Dictionary = state.member_states[id]
@@ -281,38 +294,54 @@ func _members() -> void:
 		var d: Dictionary = state.quest_states[g.next] if stage == "away" else draft_party
 		if (tab==8 or stage=="away") and id in d.team: badge = "队长" if d.leader==id else "同行"
 		if current: draw_rect(Rect2(810,y,4,66),GOLD)
-		text(825,y+26,"%s   %s   Lv.%d" % [Catalog.heroes[id].label,Catalog.heroes[id].role,m.level],17,PAPER)
-		text(1017,y+26,status,15,MINT if status=="健康" else RED)
-		text(1152,y+26,badge,16,GOLD)
-		text(825,y+51,"生命 %d/%d        魔力 %d/%d        经验 %d" % [m.hp,CharacterProgression.max_hp(id,m),m.mp,CharacterProgression.max_mp(id,m.level),m.experience],15,DIM)
+		Art.face(self,id,Rect2(821,y+6,54,54))
+		text(886,y+26,"%s   %s   Lv.%d" % [Catalog.heroes[id].label,Catalog.heroes[id].role,m.level],17,PAPER)
+		text(1060,y+26,status,15,MINT if status=="健康" else RED)
+		text(1170,y+26,badge,16,GOLD)
+		text(886,y+51,"生命 %d/%d     魔力 %d/%d     经验 %d" % [m.hp,CharacterProgression.max_hp(id,m),m.mp,CharacterProgression.max_mp(id,m.level),m.experience],15,DIM)
 
 
-func _illustration() -> void:
-	# Layered ridge line and the guild's timber watchtower.
-	draw_rect(Rect2(56,168,696,154),Color("648683"))
-	draw_circle(Vector2(586,236),46,Color("ffdb98"))
-	poly([56,271,147,195,203,241,285,182,403,265,523,221,581,259,686,206,752,240,752,322,56,322],Color("45686a"))
-	poly([56,254,123,230,225,280,327,249,444,278,538,264,641,284,752,226,752,322,56,322],Color("27494c"))
-	for i in 30:
-		var x := 69+i*23
-		var top := 263+int(22*sin(i*3.7))
-		poly([x-13,319,x,top,x+13,319],Color("18353a"))
-	for building in [[232,271,86],[450,270,78],[350,232,49]]:
-		var x: int = building[0]
-		var y: int = building[1]
-		var w: int = building[2]
-		draw_rect(Rect2(x-w,y,w*2,322-y),Color("60413a"))
-		poly([x-w-12,y+4,x,y-51,x+w+12,y+4],Color("372e31"))
-		poly([x-w-5,y-1,x,y-49,x+w+5,y-1,x,y-36],Color("c07445"))
-		for j in [-1,0,1]:
-			draw_rect(Rect2(x+j*w*0.62-7,y+13,14,22),GOLD)
-			draw_line(Vector2(x+j*w*0.62,y+13),Vector2(x+j*w*0.62,y+35),INK,2)
-	diamond(Vector2(350,217),GOLD,0.32,2)
-	draw_rect(Rect2(333,282,34,40),INK)
+func _shop() -> void:
+	var key: String = PRODUCTS[row]
+	var unit := Market.unit_price(g,key)
+	var total := quantity*unit
+	var owned: int = state.inventory.get(key,0)
+	var paper := Color("f7edd8f5")
+	var dark := Color("342836")
+	Art.panel(self,Rect2(429,157,478,418),paper)
+	text(455,194,"公会商店",23,dark)
+	text(686,194,"单价      现货      持有",16,dark)
+	for i in PRODUCTS.size():
+		var id: String = PRODUCTS[i]
+		var y := 207+i*61
+		var rect := Rect2(445,y,445,57)
+		buttons["row_"+str(i)] = rect
+		var color := dark
+		if i == row:
+			draw_rect(rect,Color("226367"))
+			draw_rect(rect.grow(-2),GOLD,false,1)
+			diamond(Vector2(445,y+28),GOLD,0.31)
+			color = PAPER
+		elif rect.has_point(mouse): draw_rect(rect,Color("e5d1ae"))
+		Art.item(self,id,462,y+4,49)
+		text(524,y+36,DATA.products[id].label,20,color)
+		text(674,y+36,str(Market.unit_price(g,id)),19,color,56)
+		text(746,y+36,str(g.stock.get(id,"不限")),17,color,56)
+		text(818,y+36,str(state.inventory.get(id,0)),18,color,56)
+	text(462,550,"第 8 日首次补货，此后每 7 日补满食材。",16,dark)
+	Art.panel(self,Rect2(926,157,320,418))
+	text(926,202,DATA.products[key].label,26,GOLD,320)
+	Art.item(self,key,1023,214,126)
+	var tip := {"item.health":"生命 +12","item.mana":"魔力 +8","item.root":"厨房料理  ·  工坊制药","item.grain":"炖菜  ·  草药饼","item.herb":"草药饼  ·  工坊制药"}
+	text(926,369,tip[key],19,PAPER,320)
+	_button("party",961,392,58,"−")
+	_button("end",1153,392,58,"+")
+	text(1019,422,str(quantity),26,PAPER,134)
+	text(926,482,"合计  %d 金币" % total,23,RED if total>state.gold else GOLD,320)
+	text(926,534,"余额不足" if total>state.gold else "购买后剩余  %d 金币" % (state.gold-total),17,RED if total>state.gold else DIM,320)
 
 
 func _story() -> String:
-	_illustration()
 	match stage:
 		"recruit":
 			text(62,375,"门外的两位来客",24,GOLD)
@@ -338,10 +367,9 @@ func _day_panel() -> String:
 	var m: Dictionary = state.member_states[id]
 	var project: String = {"available":"未建造","building":"施工中 · 今晚完工","complete":"已完工"}[g.survey]
 	var task := "空闲" if g.dispatch.is_empty() else "%s · 第 %d 日晚返回" % [Catalog.heroes[g.dispatch.member].label,g.dispatch.due]
-	if tab != 0: text(60,191,TABS[tab],25,GOLD)
+	if tab not in [0,3]: text(60,191,TABS[tab],25,GOLD)
 	match tab:
 		0:
-			_illustration()
 			text(58,369,"委托二   /   取回密封匣" if g.next==Trip.RELIC else "委托三   /   阻止遗迹异变",24,GOLD)
 			var ready := _roster().any(func(member): return Guild.Members.unavailable(state,member)=="")
 			text(58,411,"今天即可出发。至少 1 人，最多 4 人，料理和药剂可选。" if ready else "暂无可出勤成员，请先休息或治疗。",17,PAPER)
@@ -374,20 +402,10 @@ func _day_panel() -> String:
 			text(310,537,"费用 %d 金币，免费初始技能保留" % (m.level*20),16,DIM)
 			return "升级预览"
 		3:
-			text(309,188,"单价             商店现货          公会持有",16,DIM)
-			for i in PRODUCTS.size():
-				var key: String = PRODUCTS[i]
-				_button("row_"+str(i),60,210+i*50,211,DATA.products[key].label,row==i)
-				text(317,237+i*50,str(Market.unit_price(g,key)),18,PAPER)
-				text(446,237+i*50,str(g.stock.get(key,"不限")),17,DIM)
-				text(602,237+i*50,str(state.inventory.get(key,0)),17,MINT)
-			_button("party",60,477,105,"−  Q")
-			_button("end",252,477,128,"+  Space")
-			text(175,505,str(quantity),18,PAPER,66)
-			text(409,505,"合计  %d 金币" % (quantity*Market.unit_price(g,PRODUCTS[row])),18,GOLD)
-			text(60,555,"第 8 日首次补货，此后每 7 日补满食材。",16,DIM)
+			_shop()
 			return "购买预览"
 		4:
+			Art.item(self,"item.health",605,200,118)
 			text(60,260,"生命药剂 ×1",24,PAPER)
 			text(60,308,"根茎 ×1  +  香草 ×1     ·     立即制作，无额外费用",18,MINT)
 			text(60,362,"使用后恢复 12 生命，无法救起倒地成员。",17,DIM)
@@ -400,7 +418,8 @@ func _day_panel() -> String:
 				_button("row_"+str(i),60,209+i*49,225,Market.ingredients_label(combo),row==i)
 				var desc := "试配  ·  75% 成功，失败仍消耗材料"
 				if food: desc = "%s ×%d   %s" % [DATA.meals[food].label,state.inventory.get(food,0),_meal_tip(food)]
-				text(303,236+i*49,desc,16,MINT if food else DIM)
+				if food: Art.item(self,food,292,211+i*49,35)
+				text(332,236+i*49,desc,16,MINT if food else DIM)
 			_stock()
 			return "制作预览"
 		6:
@@ -420,9 +439,11 @@ func _day_panel() -> String:
 
 
 func _stock() -> void:
-	var labels := []
-	for id in PRODUCTS: labels.append("%s %d" % [DATA.products[id].label,state.inventory.get(id,0)])
-	text(59,551,"    /    ".join(labels),16,DIM)
+	for i in PRODUCTS.size():
+		var id: String = PRODUCTS[i]
+		var x := 52+142*i
+		Art.item(self,id,x,527,33)
+		text(x+36,550,"%s %d" % [DATA.products[id].label,state.inventory.get(id,0)],15,DIM)
 
 
 func _meal_tip(meal: String) -> String:
@@ -437,12 +458,16 @@ func _equipment() -> String:
 	_button("party",59,221,238,"加入或移除   Q")
 	_button("end",314,221,231,"设为队长   Space")
 	_button("master",59,289,238,"料理   M    " + (DATA.meals[d.meal].label if d.meal else "无"))
+	if d.meal: Art.item(self,d.meal,65,293,32)
 	text(314,316,"库存 %d   ·   %s" % [state.inventory.get(d.meal,0),_meal_tip(d.meal)] if d.meal else _meal_tip(""),16,DIM)
 	for i in 2:
 		var item: String = Market.POTIONS[i]
 		_button("slot_"+str(i+1),59,350+i*54,238,"%d   %s   ×%d" % [i+1,DATA.products[item].label,d.supplies.get(item,0)])
+		Art.item(self,item,66,353+i*54,34)
 		text(315,377+i*54,"公会持有 %d    ·    再按递增，最多 3 瓶后清空" % state.inventory.get(item,0),16,DIM)
-	if Trip.box_count(state): text(60,467,"密封匣 ×1    ·    强制携带，占用 1 栏，队伍共享",16,MINT)
+	if Trip.box_count(state):
+		Art.item(self,"item.sealed_box",62,451,32)
+		text(105,474,"密封匣 ×1    ·    强制携带，占用 1 栏，队伍共享",16,MINT)
 	var reason := Trip.validate(state,d)
 	if not reason: reason = "未满编，战斗风险较高" if d.team.size()<4 else "队伍已满编，可以出发"
 	text(60,509,reason,18,GOLD)
@@ -488,25 +513,30 @@ func _border() -> String:
 			if t.get("box",false) and Trip.understood(state): lines.append("首领登场后，任一队员在装置四邻按 F 消耗密封匣和 1 AP。")
 	if node in ["ruins","final"] and g.survey == "complete":
 		lines.append("测绘 · 首领第 3 轮末首次召唤。半血以下每 2 轮 3 名，否则每 3 轮 2 名。")
-	text(60,195,heading,23,GOLD)
-	for i in lines.size(): story_line(60,246+i*39,lines[i],"乔芽" if node=="route" and i==0 else heading,i)
-	if node == "route" or (node == "outpost" and not t.has("camp")):
+	var options := node == "route" or (node == "outpost" and not t.has("camp"))
+	var top := 429 - 28*lines.size() - (54 if options else 0)
+	Art.vista(self,node,Rect2(32,146,745,top-146))
+	Art.panel(self,Rect2(32,top,745,586-top))
+	text(58,top+35,heading,23,GOLD)
+	for i in lines.size(): story_line(58,top+66+i*28,lines[i],"乔芽" if node=="route" and i==0 else heading,i)
+	if options:
 		for i in 2:
 			var option: Array = Trip.CHECKS[node][i]
 			var prefix := "绕行" if node == "route" else "调查"
-			_button("slot_"+str(i+3),60+i*343,322,327,"%d  %s · %s  %s DC%d" % [i+3,prefix,option[0],Trip.Check.ATTRIBUTES[option[1]],15 if node=="route" else 12])
-	text(60,412,"料理 · %s     共享物资 · %s" % [t.effect.get("label","无"),"密封匣" if t.get("box",false) else "无任务物品"],17,DIM)
+			_button("slot_"+str(i+3),58+i*354,431,339,"%d  %s · %s  %s DC%d" % [i+3,prefix,option[0],Trip.Check.ATTRIBUTES[option[1]],15 if node=="route" else 12])
+	text(58,508,"料理 · %s" % t.effect.get("label","无"),17,DIM)
+	if t.get("box",false): Art.item(self,"item.sealed_box",376,483,32)
+	text(416,508,"共享物资 · %s" % ("密封匣" if t.get("box",false) else "无任务物品"),17,DIM)
 	for i in 2:
 		var item: String = Market.POTIONS[i]
-		_button("slot_"+str(i+1),60+i*222,449,209,"%d   %s   ×%d" % [i+1,DATA.products[item].label,t.supplies.get(item,0)])
-	_button("level",504,449,206,"升级预览   U")
-	text(60,543,"↑ ↓ 选择队员    ·    检定、用药和升级均由所选成员执行",16,DIM)
+		_button("slot_"+str(i+1),58+i*236,528,221,"%d   %s   ×%d" % [i+1,DATA.products[item].label,t.supplies.get(item,0)])
+		Art.item(self,item,65+i*236,533,30)
+	_button("level",530,528,221,"升级预览   U")
 	_button("abandon",32,646,185,"撤离   A")
 	return command
 
 
 func _ending() -> String:
-	_illustration()
 	var won: bool = state.quest_states[Trip.RUINS].status == "success"
 	text(60,370,"普通结尾   /   未署名的委托" if won else "坏结局   /   越过山口的震动",24,GOLD)
 	var lines := []

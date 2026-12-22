@@ -86,45 +86,14 @@ func _choices_menu(items: Dictionary, x: int, y: int, w: int) -> void:
 
 func _landscape() -> void:
 	draw_rect(Rect2(-2000,-2000,5200,4800),INK)
-	# 远山、针叶林与窗灯。宽屏延伸到两侧。
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 17
-	for i in 88:
-		draw_rect(Rect2(-1500,i*8,4300,8),Color("173041").lerp(Color("eab275"),minf(1,i/64.0)))
-	for i in 160: draw_circle(Vector2(rng.randf_range(-220,1500),rng.randf_range(0,275)),rng.randf_range(.45,1.45),PAPER)
-	draw_circle(Vector2(532,197),94,Color("fff3c411"))
-	draw_circle(Vector2(532,197),68,Color("ffe3ac"))
-	for row in 3:
-		var shade := [Color("45616a"),Color("304b56"),Color("1c363e")][row] as Color
-		for x in range(-900,2200,111):
-			var y := rng.randf_range(188,329)+row*66
-			poly([x-254,548,x-54,y+39,x,y,x+240,548],shade)
-			if row==0: poly([x-54,y+39,x,y,x+45,y+49,x+5,y+25,x-15,y+36,x-17,y+26],Color("9dad9e"))
-	draw_rect(Rect2(-1600,518,4600,220),Color("1c363e"))
-	for x in range(-850,2200,26):
-		var y := rng.randf_range(375,459)
-		for tier in 3: poly([x-28,y+53+tier*23,x,y+tier*16,x+28,y+53+tier*23],INK)
-	draw_set_transform(Vector2(-174,47),0,Vector2(1.6,1.6))
-	for house in [[217,276,79],[349,225,44],[433,266,67]]:
-		var x: int = house[0]
-		var y: int = house[1]
-		var w: int = house[2]
-		draw_rect(Rect2(x-w,y,w*2,328-y),Color("372f32"))
-		poly([x-w-16,y+4,x,y-59,x+w+16,y+4],INK)
-		poly([x-w-9,y,x,y-56,x+w+9,y,x,y-41],Color("aa6444"))
-		for j in [-1,0,1]:
-			var px: int = x+j*27
-			draw_rect(Rect2(px-7,y+12,14,25),GOLD)
-			draw_line(Vector2(px,y+12),Vector2(px,y+37),INK,2)
-			draw_line(Vector2(px-8,y+21),Vector2(px+8,y+21),INK,2)
-	draw_set_transform(Vector2.ZERO)
-	poly([-1024,534,55,492,393,546,680,499,2400,540,2400,910,-1024,910],INK)
-	text(98,132,"冒险者公会",58,PAPER)
-	text(104,181,"林 间 救 援     /     序 章",22,GOLD)
-	draw_rect(Rect2(730,80,472,565),Color("0f1d26f5"))
-	draw_rect(Rect2(740,90,452,545),EDGE,false,1)
-	diamond(Vector2(966,149),GOLD,0.76,2)
-	diamond(Vector2(966,149),GOLD,0.37)
+	Art.backdrop(self,"guild")
+	var title := "冒险者公会"
+	draw_string_outline(font,Vector2(57,190),title,HORIZONTAL_ALIGNMENT_CENTER,406,62,7,Color("071931ae"))
+	text(57,190,title,62,PAPER,406)
+	text(57,238,"林 间 救 援     /     序 章",22,GOLD,406)
+	for x in [70,394]: draw_line(Vector2(x,230),Vector2(x+56,230),GOLD,1.5)
+	Art.panel(self,Rect2(730,80,472,565))
+	draw_texture_rect(Art.BADGE,Rect2(918,93,96,96),false)
 
 
 func _options() -> void:

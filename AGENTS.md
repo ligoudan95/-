@@ -8,3 +8,9 @@
 - 设计试玩时用 `$gds-playtest-plan`，明确要观察的玩家行为，区分实际运行结果和仍需真人试玩的体验问题。
 
 按需使用各项技能。策划产物放在 `_bmad-output/planning-artifacts/`，实现记录放在 `_bmad-output/implementation-artifacts/`。
+
+## 美术与生图
+
+美术任务使用 `$gonghui-art`（`.agents/skills/gonghui-art/SKILL.md`）。用户已授权当前主模型根据任务自主决定是否调用指定的 KenAPI 生图接口，无需询问是否生图。用户明确要求生图或禁止生图时，按其指令执行。
+
+这是模型调度规则中仅限图片生成的例外。默认使用 `gpt-image-2.6-sunburst`，通过技能脚本调用，密钥从 Windows 凭据管理器读取。提示词设计、图片检查、代码和其他工作仍由当前主模型直接完成，不自动改用其他模型或服务。

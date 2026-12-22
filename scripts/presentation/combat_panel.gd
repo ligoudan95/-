@@ -4,7 +4,7 @@ extends RefCounted
 const HEROES := ["char.guard","char.mage","char.rogue","char.ranger","char.priest"]
 const COMMANDS := ["attack","aid","path","end"]
 const ICONS := preload("res://data/ui/combat_icons.svg")
-const PORTRAITS := preload("res://data/ui/hero_portraits.svg")
+const Art := preload("res://scripts/presentation/series_one.gd")
 const ATTACK := Rect2(422,608,82,82)
 const SKILL_SIZE := Vector2(165,41)
 const COMMAND_SIZE := Vector2(118,26)
@@ -141,7 +141,7 @@ static func draw(ui, unit: Dictionary, title: String, hint: String) -> void:
 	if note and not selecting: lines.append_array(note.split("\n"))
 	var count := mini(lines.size(),2 if actions else 3)
 	var y := (635 if actions else 649) - 9*count
-	ui.draw_texture_rect_region(PORTRAITS,Rect2(38,608,82,82),Rect2(HEROES.find(unit.template)*372,0,372,372))
+	Art.face(ui,unit.template,Rect2(38,608,82,82))
 	ui.text(138,y+9,unit.label,24,ui.PAPER)
 	ui.draw_line(Vector2(204,y-11),Vector2(204,y+11),Color("4b696b"),1.5)
 	ui.text(220,y+7,unit.role,18,Color("c4dad5"))
@@ -167,5 +167,7 @@ static func draw(ui, unit: Dictionary, title: String, hint: String) -> void:
 		var rect := Rect2(138+91*i,663,86,27)
 		ui.buttons[actions[i][0]] = rect
 		ui.draw_rect(rect,ui.EDGE.lightened(0.12) if rect.has_point(ui.mouse) else ui.EDGE)
-		ui.text(rect.position.x,682,actions[i][1],14,ui.PAPER,86)
+		var potion: bool = not ui.b.encounter.starts.is_empty() and i < 2
+		if potion: Art.item(ui,Art.ITEM_IDS[i],rect.position.x+2,666,21)
+		ui.text(rect.position.x+(21 if potion else 0),682,actions[i][1],14,ui.PAPER,65 if potion else 86)
 	_commands(ui,unit)

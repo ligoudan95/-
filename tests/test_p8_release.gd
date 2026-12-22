@@ -214,7 +214,8 @@ func test_media_and_version() -> void:
 		var stream := load("res://data/audio/"+name+".wav") as AudioStreamWAV
 		assert_true(stream and stream.mix_rate == 44100 and stream.get_length() > 0)
 	assert_eq(preload("res://scripts/presentation/symbols.gd").NAMES.size(),40)
-	assert_eq(ForestBoard.PIECES.get_width(),ForestBoard.PIECE_IDS.size()*80)
+	assert_eq(ForestBoard.PIECES.get_width(),ForestBoard.PIECE_IDS.size()*80*ForestBoard.PIECE_SCALE)
+	assert_eq(ForestBoard.PIECES.get_height(),72*ForestBoard.PIECE_SCALE)
 	for id in Catalog.heroes.keys()+Catalog.enemies.keys(): assert_true(id in ForestBoard.PIECE_IDS)
 
 

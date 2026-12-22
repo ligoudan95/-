@@ -384,8 +384,11 @@ func _button(key: String, x: int, y: int, w: int, label: String, primary := fals
 	label = _clean_button_label(key,label)
 	var rect := Rect2(x,y,w,40)
 	buttons[key] = rect
-	var color := GOLD if primary else EDGE
-	draw_rect(rect,color.lightened(0.15) if rect.has_point(mouse) else color)
+	var color := GOLD if primary else Color("254455")
+	var hover := rect.has_point(mouse)
+	CombatPanel._gradient(self,rect,(color.lightened(0.24) if hover else color.lightened(0.08)),color.darkened(0.09))
+	draw_rect(rect,GOLD if primary or hover else Color("637c84"),false,1.2)
+	if primary: draw_rect(rect.grow(-3),Color("91532465"),false,1)
 	text(x,y+27,label,18 if w>=140 else 16,INK if primary else PAPER,w)
 
 
@@ -422,8 +425,7 @@ func _draw() -> void:
 	draw_board(hovered,keyboard_cursor)
 	draw_rect(Rect2(0,0,1280,76),INK)
 	draw_line(Vector2(24,75),Vector2(1256,75),EDGE,1)
-	diamond(Vector2(44,38),GOLD,0.52,2)
-	diamond(Vector2(44,38),GOLD,0.24)
+	draw_texture_rect(Art.BADGE,Rect2(19,11,53,53),false)
 	var heading := "技能演练" if b.training else "林道初遇"
 	if rescue: heading = {"opening":"林道初遇","shelter":"石棚救援","ritual":"仪式遗址"}.get(rescue.q.node,b.encounter.title)
 	text(81,48,heading,27,PAPER)
@@ -464,8 +466,7 @@ func _draw() -> void:
 
 
 func _sidebar(rows: Dictionary, hovered: String) -> void:
-	draw_rect(SIDEBAR,PANEL)
-	draw_rect(SIDEBAR,EDGE,false,1)
+	Art.panel(self,SIDEBAR)
 	var titles := {"deployment":"战前部署", "active":"第 %02d 轮" % b.round_number,
 		"victory":"战斗胜利", "defeat":"全员倒地", "abandoned":"已放弃战斗"}
 	text(SIDE_LEFT,134,titles[b.phase],22,GOLD)
@@ -483,8 +484,8 @@ func _sidebar(rows: Dictionary, hovered: String) -> void:
 		elif current:
 			draw_rect(row_rect,Color("30494c"))
 		if current: draw_rect(Rect2(row_rect.position,Vector2(4,row_rect.size.y)),GOLD)
-		text(SIDE_LEFT+4,y+27,"敌" if u.enemy else "我",15,accent)
-		text(SIDE_LEFT+32,y+27,u.label,18,PAPER if u.hp else DIM)
+		Art.face(self,u.template,Rect2(SIDE_LEFT,y+3,35,35))
+		text(SIDE_LEFT+41,y+27,u.label,17,accent if u.hp else DIM)
 		var status := "敏 %d" % u.agility
 		if rescue and u.id in rescue.battle.escaped: status = "已撤离"
 		elif u.retired: status = "已转移"
@@ -547,8 +548,7 @@ func _history_line(y: float, line: String, color: Color) -> void:
 
 
 func _footer() -> void:
-	draw_rect(FOOTER,INK)
-	draw_rect(FOOTER,EDGE,false,1)
+	Art.panel(self,FOOTER)
 	draw_rect(Rect2(FOOTER.position,Vector2(4,FOOTER.size.y)),GOLD)
 	var title := "固定部署   ·   3 人出战"
 	var hint := ""

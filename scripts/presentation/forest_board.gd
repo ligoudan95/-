@@ -106,20 +106,48 @@ func diamond(p: Vector2, color: Color, scale_factor := 1.0, line := 0.0) -> void
 		draw_polyline(vertices, color, line, true)
 
 
-const BACKDROP := preload("res://data/ui/forest.png")
-const TERRAIN := preload("res://data/ui/terrain.png")
-const PIECES := preload("res://data/ui/pieces.png")
+const Art := preload("res://scripts/presentation/series_one.gd")
+const PIECES := Art.UNITS
+const PIECE_IDS := Art.UNIT_IDS
+const PIECE_SCALE := 3
 const PIECE_RECT := Rect2(-40,-60,80,72)
-var piece_mask := BitMap.new()
+# 每个角色一张 6 列 5 行的图集，动作连续排列，允许跨行。
+const IDLE := 0
+const ATTACK := 4
+const HIT := 10
+const WALK := 14
+const SKILL := 20
+const FALL := 26
+const CONTACT := 0.5
+var piece_textures := {}
+var piece_masks := {}
 const CombatCatalog := preload("res://scripts/domain/character_progression.gd").CATALOG
-const PIECE_IDS := ["char.guard","char.mage","char.rogue","char.ranger","char.priest",
-	"enemy.short_blade","enemy.slinger","enemy.shaman","enemy.raider","enemy.crossbow_elite",
-	"enemy.thornback","enemy.screech_bat","enemy.ruin_devourer"]
 
 
-func _forest() -> void:
-	draw_rect(Rect2(-2000,-2000,5200,4800),Color("101f26"))
-	draw_texture(BACKDROP,Vector2.ZERO)
+func _terrain_index() -> int:
+	if b.encounter.boss_id != "": return 3
+	if b.encounter.encounter_id.begins_with("encounter.ruin_03."): return 2
+	if b.encounter.encounter_id.begins_with("encounter.relic_02."): return 1
+	return 0
+
+
+func _ground(index: int) -> void:
+	# 把同一张手绘地表映到棋盘的四个外角，格线始终跟随逻辑格。
+	var size := b.grid.bounds.size
+	var corners := PackedVector2Array([project_cell(Vector2i(0,size.y-1))+Vector2(-40,0),
+		project_cell(size-Vector2i.ONE)+Vector2(0,-20),
+		project_cell(Vector2i(size.x-1,0))+Vector2(40,0),ORIGIN+Vector2(0,20)])
+	var uv := PackedVector2Array()
+	for point in corners:
+		var local := (point-ORIGIN+Vector2(size.y*40,(size.x+size.y-1)*20))/Vector2(40,20)/(size.x+size.y)
+		uv.append((Vector2(index%2,index>>1)+Vector2.ONE*0.01+local*0.98)*0.5)
+	draw_polygon(corners,PackedColorArray([Color("dddfe5")]),uv,Art.TERRAIN)
+	corners.append(corners[0])
+	draw_polyline(corners,Color("192635"),4,true)
+	draw_polyline(corners,Color("d6c18a"),1.5,true)
+	for x in size.x:
+		for y in size.y:
+			diamond(project_cell(Vector2i(x,y)),Color("11213572"),1.0,0.8)
 
 
 func _grid_transform(point := Vector2.ZERO, facing := 1, fixed_size := false) -> void:
@@ -150,8 +178,8 @@ func _piece_position(u: Dictionary) -> Vector2:
 				p = center(path[floori(f)]).lerp(center(path[ceili(f)]),f-floor(f))
 				p.y -= 4*absf(sin(f*PI))
 			else: p += p.direction_to(center(motion.cell))*sin(t*PI)*13
-		elif u.id in motion.struck and not motion.reduce:
-			p.x += 4*sin(t*TAU*3)
+		elif u.id in motion.struck and t >= CONTACT:
+			p.x += 2*sin((t-CONTACT)*TAU*4)
 	return p
 
 
@@ -159,19 +187,68 @@ func _acting(u: Dictionary) -> bool:
 	return b.phase == "active" and u.id == motion.get("actor",b.actor().id)
 
 
+func _piece_texture(template: String) -> Texture2D:
+	if not piece_textures.has(template):
+		var texture := PIECES
+		var path := "res://data/ui/series1/motion/%s.png" % template.get_extension()
+		if template in PIECE_IDS and ResourceLoader.exists(path):
+			var atlas := load(path) as Texture2D
+			if atlas and atlas.get_size() == PIECE_RECT.size * PIECE_SCALE * Vector2(6,6):
+				texture = atlas
+		piece_textures[template] = texture
+	return piece_textures[template]
+
+
+func _idle_enabled() -> bool:
+	return b.phase == "active"
+
+
+func _piece_frame(u: Dictionary) -> int:
+	if motion:
+		var t: float = motion.t
+		if u.id in motion.struck and t >= CONTACT:
+			var reaction := FALL if u.hp <= 0 else HIT
+			return reaction + mini(3, int(4 * (t-CONTACT) / (1.0-CONTACT)))
+		if u.id == motion.actor:
+			var frame := mini(5,int(t*6))
+			match motion.kind:
+				"move": return WALK + frame
+				"attack": return ATTACK + frame
+				"skill", "alert": return SKILL + frame
+		if u.id in motion.struck: return IDLE
+	if u.hp <= 0: return FALL + 3
+	if not _idle_enabled(): return IDLE
+	return IDLE + (int(feedback_time * 3) + int(u.index)) % 4
+
+
 func _piece_source(u: Dictionary) -> Rect2:
-	var index := maxi(0,PIECE_IDS.find(u.template))
-	return Rect2(Vector2(index*PIECE_RECT.size.x,0),PIECE_RECT.size)
+	var size := PIECE_RECT.size * PIECE_SCALE
+	if _piece_texture(u.template) == PIECES:
+		return Rect2(Vector2(maxi(0,PIECE_IDS.find(u.template))*size.x,0),size)
+	var frame := _piece_frame(u)
+	return Rect2(Vector2(frame % 6, floori(frame / 6.0))*size,size)
+
+
+func _piece_facing(u: Dictionary) -> int:
+	if motion and motion.actor == u.id and motion.kind == "move" and motion.route:
+		var step := mini(int(motion.t * motion.route.size()),motion.route.size()-1)
+		var start: Vector2i = motion.origin if step == 0 else motion.route[step-1]
+		var direction: Vector2i = motion.route[step] - start
+		return signi(direction.x - direction.y)
+	return u.facing
 
 
 func _on_piece(u: Dictionary, delta: Vector2) -> bool:
 	# 与绘制共用贴图、朝向和固定大小，透明部分仍可点到后方地面。
-	delta.x *= u.facing
+	delta.x *= _piece_facing(u)
 	if not PIECE_RECT.has_point(delta): return false
-	var pixel := _piece_source(u).position + delta - PIECE_RECT.position
-	if piece_mask.get_size() == Vector2i.ZERO:
-		piece_mask.create_from_image_alpha(PIECES.get_image())
-	return piece_mask.get_bit(int(pixel.x),int(pixel.y))
+	var pixel := _piece_source(u).position + (delta - PIECE_RECT.position)*PIECE_SCALE
+	var texture := _piece_texture(u.template)
+	if not piece_masks.has(texture):
+		var mask := BitMap.new()
+		mask.create_from_image_alpha(texture.get_image())
+		piece_masks[texture] = mask
+	return piece_masks[texture].get_bit(int(pixel.x),int(pixel.y))
 
 
 func _piece(u: Dictionary, p: Vector2, attackable: bool, hovered: bool) -> void:
@@ -181,17 +258,20 @@ func _piece(u: Dictionary, p: Vector2, attackable: bool, hovered: bool) -> void:
 		draw_circle(Vector2(0,-24),36,Color(GOLD,0.26))
 		diamond(Vector2.ZERO,INK,0.97,6)
 		diamond(Vector2.ZERO,GOLD,0.97,3)
-	if u.hp <= 0:
+	var showing_motion_frame: bool = not motion.is_empty() and u.id in motion.struck
+	if u.hp <= 0 and not showing_motion_frame:
 		diamond(Vector2.ZERO,Color("782e33"),0.9)
 	else:
 		var active := _acting(u)
 		diamond(Vector2.ZERO,INK,0.64)
 		diamond(Vector2.ZERO,GOLD if active else accent,0.62,2)
+	var texture := _piece_texture(u.template)
+	if u.hp > 0 or texture != PIECES or showing_motion_frame:
 		# 朝向只翻转角色图像，血条、文字和指针保持正向。
-		_grid_transform(p,u.facing,true)
+		_grid_transform(p,_piece_facing(u),true)
 		var tint := Color("ff7777") if attackable and u.enemy else Color.WHITE
 		if hovered: tint *= Color(1.45,1.45,1.45)
-		draw_texture_rect_region(PIECES,PIECE_RECT,_piece_source(u),tint)
+		draw_texture_rect_region(texture,PIECE_RECT,_piece_source(u),tint)
 	_grid_transform()
 
 
@@ -331,11 +411,13 @@ func _draw_enemy_intent() -> void:
 
 
 func draw_board(hovered: String, keyboard_cursor: bool) -> void:
-	_forest()
+	var terrain := _terrain_index()
+	Art.backdrop(self,["opening","border","ruins","ritual"][terrain],Color("71798a"))
 	drawing_grid = true
 	var positions := {}
 	for u in b.units.values():
-		if u.hp > 0 or u.dying > 0: positions[u.id] = _piece_position(u)
+		if u.hp > 0 or u.dying > 0 or (motion and u.id in motion.struck):
+			positions[u.id] = _piece_position(u)
 	var focus_id: String = motion.get("actor",b.actor().id)
 	var focus_point: Vector2 = positions.get(focus_id,project_cell(cursor))
 	if keyboard_cursor and not motion: focus_point = project_cell(cursor)
@@ -344,7 +426,7 @@ func draw_board(hovered: String, keyboard_cursor: bool) -> void:
 	var options := b.reachable(points) if playable and not b.actor().moved and (mode.is_empty() or skill_key=="char.rogue.1") else {}
 	_frame_units(positions,focus_point,options,hovered,keyboard_cursor)
 	_grid_transform()
-	draw_texture(TERRAIN,Vector2.ZERO)
+	_ground(terrain)
 	var rows := []
 	if mode in ["skill","attack"]:
 		for y in b.grid.bounds.size.y:
@@ -352,8 +434,8 @@ func draw_board(hovered: String, keyboard_cursor: bool) -> void:
 	elif mode.is_empty():
 		for cell in options:
 			var p := center(cell)
-			diamond(p,Color("39ccbe66"),0.98)
-			diamond(p,Color("87f6dcaa"),0.9,1.4)
+			diamond(p,Color("008e9991"),0.98)
+			diamond(p,Color("90ffeddd"),0.9,1.4)
 			draw_circle(p,3,MINT)
 	for cell in b.encounter.exits:
 		diamond(center(cell),GOLD,0.9,3)
@@ -492,11 +574,14 @@ func _draw_badges(playable: bool) -> void:
 
 func _draw_impact() -> void:
 	if motion and motion.kind != "move":
+		if not motion.reduce and motion.t < CONTACT: return
 		var target := center(motion.cell)-Vector2(0,19)
 		if motion.missed:
 			draw_rect(Rect2(target-Vector2(35,15),Vector2(70,29)),INK)
 			text(target.x-35,target.y+6,"未命中",18,Color.WHITE,70)
 		elif not motion.reduce:
-			var r: float = motion.t*33
-			draw_arc(target,r+4,0,TAU,32,Color(GOLD,1-motion.t),3,true)
-			draw_line(target-Vector2(r,-r),target+Vector2(r,-r),Color.WHITE,3,true)
+			var progress: float = (motion.t-CONTACT)/(1.0-CONTACT)
+			var r := progress*33
+			draw_arc(target,r+4,0,TAU,32,Color(GOLD,1-progress),3,true)
+			var flash := Color(Color.WHITE,maxf(0.0,1.0-progress*1.8))
+			draw_line(target-Vector2(r,-r),target+Vector2(r,-r),flash,3,true)

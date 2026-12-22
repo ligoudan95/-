@@ -30,6 +30,10 @@ func _process(delta: float) -> void:
 
 
 func _reset_cursor() -> void:
+	# 最后一击仍需当前棋盘。播放或跳过后再结算委托并自动保存。
+	if motion and b.phase in ["victory","defeat"]:
+		super()
+		return
 	if rescue and rescue.finish_victory():
 		_changed()
 		return
@@ -239,11 +243,13 @@ func story_line(x: int, y: int, line: String, _speaker: String, _index: int) -> 
 
 func _map() -> void:
 	buttons.clear()
-	_forest()
 	var q := rescue.q
 	var node: String = q.node
+	Art.backdrop(self,node,Color("485464"))
+	draw_rect(Rect2(0,76,1280,78),Color("102336c9"))
+	draw_rect(Rect2(0,625,1280,95),Color("102336d9"))
 	draw_rect(Rect2(0,0,1280,76),INK)
-	diamond(Vector2(47,38),GOLD,0.55,2)
+	draw_texture_rect(Art.BADGE,Rect2(19,10,54,54),false)
 	text(87,48,"失联小队搜救",26,PAPER)
 	text(273,46,"委托一  /  第 1 日   ·   %d 金币" % rescue.state.gold,17,GOLD)
 	_button("slot",720,18,108,"槽位 %d  C" % slot)
@@ -252,40 +258,43 @@ func _map() -> void:
 	_button("cancel",1111,18,145,"暂停  Esc")
 	var last := Vector2.ZERO
 	for i in q.route.size():
-		var pos := Vector2(99+i*134,145 + 13*cos(i*1.6))
+		var pos := Vector2(99+i*134,99)
 		if i: draw_dashed_line(last,pos,EDGE.lightened(0.3),3,8)
 		last = pos
 	for i in q.route.size():
-		var pos := Vector2(99+i*134,145 + 13*cos(i*1.6))
+		var pos := Vector2(99+i*134,99)
 		var current: bool = q.route[i] == node
 		if q.reports.has(q.route[i]): buttons["review"+str(i)] = Rect2(pos-Vector2(60,23),Vector2(120,75))
 		diamond(pos,INK,0.65)
 		diamond(pos,GOLD if current else MINT,0.62,2)
 		diamond(pos,GOLD if current else MINT,0.3)
 		text(pos.x-65,pos.y+42,NAMES[q.route[i]],17,GOLD if current else DIM,130)
-	draw_rect(Rect2(32,226,746,385),PANEL)
-	draw_rect(Rect2(796,226,452,385),PANEL)
-	draw_rect(Rect2(32,226,5,385),GOLD)
+	Art.panel(self,Rect2(796,166,452,445))
 	var caption: String = NAMES[node]
 	if node == "guild": caption += {"success":"   /   搜救成功","failure":"   /   放弃搜救","withdrawn":"   /   主动撤离"}[q.status]
-	text(64,274,caption,27,GOLD)
 	var lines: Array = STORY.get(node,[])
 	if node == "guild":
 		lines = ["全体按伤病上限恢复。休息后处理必要剧情，再开放经营。", "带回根茎 ×%d    损失根茎 ×%d" % [rescue.state.inventory.get("item.root",0),q.lost]]
 		if not rescue.state.permanent_clue_ids.is_empty(): lines.append("档案已收录仪式残符，尚待核对。")
-	for i in lines.size(): story_line(65,318+i*31,lines[i],NAMES[node],i)
+	var event := node in Rescue.Definition.events
+	var report_y: int = 592 - 24 * (q.report.size()-1)
+	var top := report_y - 81 - 27*lines.size() - (80 if event else 0)
+	Art.vista(self,node,Rect2(32,166,746,top-166))
+	Art.panel(self,Rect2(32,top,746,611-top))
+	text(58,top+35,caption,24,GOLD)
+	for i in lines.size(): story_line(58,top+65+i*27,lines[i],NAMES[node],i)
 	var action := "查看部署"
-	if node in Rescue.Definition.events:
+	if event:
 		var plan := rescue.preview_event(node,_choices()[choice],method)
 		for i in 2:
 			var option: Array = Rescue.Definition.events[node].methods[i]
-			_button("slot_"+str(i+1),64+i*197,373,185,"%d   %s" % [i+1,option[0]],method == i)
-		text(65,447,"%s  1d20 %+d  /  DC %d    属性 %+d    专长 %+d    轻伤 %+d" % [plan.attribute,plan.bonus,plan.dc,plan.modifier,plan.specialty,plan.injury],16,MINT)
+			_button("slot_"+str(i+1),58+i*197,report_y-100,185,"%d   %s" % [i+1,option[0]],method == i)
+		text(58,report_y-35,"%s  1d20 %+d  /  DC %d    属性 %+d    专长 %+d    轻伤 %+d" % [plan.attribute,plan.bonus,plan.dc,plan.modifier,plan.specialty,plan.injury],16,MINT)
 		action = "确认检定"
 	elif node == "reinforce": action = "确认同行"
 	elif node == "guild": action = "免费休息"
-	draw_line(Vector2(64,466),Vector2(742,466),EDGE,1)
-	for i in q.report.size(): text(65,498+i*30,q.report[i],16,MINT if i == 0 else DIM)
+	if q.report: draw_line(Vector2(58,report_y-22),Vector2(748,report_y-22),EDGE,1)
+	for i in q.report.size(): text(58,report_y+i*24,q.report[i],16,MINT if i == 0 else DIM)
 	_draw_roster(node)
 	if q.status == "active": _button("abandon",32,642,156,"撤离  A")
 	if node == "site": _button("finish",32,642,156,"直接返会  F")
@@ -302,12 +311,13 @@ func _draw_roster(node: String) -> void:
 	var choosing := node in Rescue.Definition.events or node == "reinforce"
 	var roster: Array = rescue.state.member_states.keys() if node == "guild" else rescue.q.party
 	if node == "reinforce": roster = ids
-	text(821,270,"选择同行者" if node == "reinforce" else ("公会成员" if node == "guild" else "搜救小队"),21,GOLD)
+	text(821,205,"选择同行者" if node == "reinforce" else ("公会成员" if node == "guild" else "搜救小队"),21,GOLD)
 	for i in roster.size():
 		var id: String = roster[i]
 		var m: Dictionary = rescue.state.member_states[id]
-		var y := 286 + i*61
+		var y := 223 + i*74
 		var color := PAPER
+		draw_rect(Rect2(810,y,424,58),INK)
 		if choosing and id in ids:
 			var rect := Rect2(810,y,424,58)
 			buttons["member"+str(ids.find(id))] = rect
@@ -315,7 +325,10 @@ func _draw_roster(node: String) -> void:
 			if ids[choice] == id:
 				color = GOLD
 				draw_rect(Rect2(810,y,4,58),GOLD)
-		text(824,y+24,"%s   %s    %s" % [Catalog.heroes[id].label,Catalog.heroes[id].role,["","轻伤","重伤 · 转移"][int(m.injury)]],17,color)
-		text(1094,y+24,"经验  %d" % m.experience,15,DIM)
-		text(824,y+47,"生命 %d/%d     魔力 %d/%d" % [m.hp,CharacterProgression.max_hp(id,m),m.mp,CharacterProgression.max_mp(id,m.level)],15,MINT)
-	if node != "guild": text(824,585,"临时战利品   ·   根茎 ×%d" % rescue.q.loot,16,DIM)
+		Art.face(self,id,Rect2(823,y+5,48,48))
+		text(882,y+24,"%s   %s    %s" % [Catalog.heroes[id].label,Catalog.heroes[id].role,["","轻伤","重伤 · 转移"][int(m.injury)]],17,color)
+		text(1132,y+24,"经验  %d" % m.experience,15,DIM)
+		text(882,y+47,"生命 %d/%d     魔力 %d/%d" % [m.hp,CharacterProgression.max_hp(id,m),m.mp,CharacterProgression.max_mp(id,m.level)],15,MINT)
+	if node != "guild":
+		Art.item(self,"item.root",823,562,28)
+		text(857,585,"临时战利品   ·   根茎 ×%d" % rescue.q.loot,16,DIM)

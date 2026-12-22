@@ -572,6 +572,55 @@ func field_controls() -> void:
 		check(ui.mode=="skill" and ui.skill_key==battle.actor().equipped[3],"仍可选择第四技能 "+action)
 
 
+func unit_animations() -> void:
+	ui._home()
+	ui._action("single")
+	ui._action("accept")
+	ui.settings.saved.animation = 0
+	ui.settings.saved.reduce = 0
+	for template in ui.PIECE_IDS:
+		var unit := {"template":template,"id":template,"index":0,"hp":1,"facing":1}
+		var texture: Texture2D = ui._piece_texture(template)
+		check(texture.get_size()==Vector2(1440,1296),template+" 载入 30 帧图集")
+		for i in 4:
+			ui.feedback_time = (i+0.5)/3.0
+			check(ui._piece_frame(unit)==i,template+" 待机帧")
+			for facing in [-1,1]:
+				unit.facing = facing
+				check(ui._on_piece(unit,Vector2(0,-32)),template+" 待机时上身始终可点击")
+	ui.settings.saved.reduce = 1
+	var reduced_motion_unit := {"template":"char.guard","id":"reduce-check","index":0,"hp":1,"facing":1}
+	ui.feedback_time = 0.1
+	var first_idle_frame: int = ui._piece_frame(reduced_motion_unit)
+	ui.feedback_time = 0.5
+	check(first_idle_frame!=ui._piece_frame(reduced_motion_unit),"减少闪烁开启时待机帧会变化")
+	ui.motion = {"actor":"reduce-check","kind":"attack","reduce":true,"struck":[],"t":0.5}
+	check(ui._piece_frame(reduced_motion_unit)==ui.ATTACK+3,"减少闪烁开启时保留攻击动作")
+	ui.motion.clear()
+	var hero: Dictionary = ui.b.actor()
+	var foe: Dictionary = ui.b.units["enemy.short_blade.1"]
+	ui.motion = {"actor":hero.id,"kind":"skill","reduce":false,"struck":[foe.id],"t":0.4}
+	check(ui._piece_frame(hero)==ui.SKILL+2 and ui._piece_frame(foe)==ui.IDLE,"施法蓄力时受击者等待")
+	ui.motion.t = 0.8
+	check(ui._piece_frame(foe)==ui.HIT+2,"命中后播放受击")
+	ui.motion.clear()
+	ui.settings.saved.reduce = 0
+	for enemy in ui.b.living(true): enemy.hp = 0
+	foe.hp = 1
+	foe.pos = hero.pos+Vector2i.RIGHT
+	ui.settings.saved.reduce = 1
+	ui.b.campaign.campaign_id = "motion.0"
+	ui.b.campaign.random_streams.clear()
+	ui.pending = ui.b.preview("attack",foe.pos)
+	ui._action("accept")
+	check(ui.b.phase=="victory" and not ui.motion.is_empty(),"最后一击保留演出")
+	ui._process(0.7)
+	check(ui._piece_frame(hero)==ui.ATTACK+5 and ui._piece_frame(foe)==ui.FALL+3,"减少闪烁开启时保留最后一击和倒地")
+	ui._process(0.1)
+	check(ui.motion.is_empty() and ui.b.phase=="victory","动画结束后胜利结果有效")
+	ui.settings.saved.reduce = 0
+
+
 func _run() -> void:
 	config()
 	ui = load("res://scenes/forest_opening.tscn").instantiate()
@@ -727,6 +776,7 @@ func _run() -> void:
 	await combat_panel_controls()
 	await feedback_controls()
 	await field_controls()
+	unit_animations()
 	ui.queue_free()
 	await create_timer(0.22).timeout
 	print("P7 checks=",checks," failed=",failures)
